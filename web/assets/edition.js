@@ -1043,7 +1043,7 @@ window.portfolioFeatured=[["psb-modeling-rendering",119,"data:image/webp;base64,
  window.portfolioShow={scene,stateKey,mount}
 })()
 ;
-/* WUYOUXI — one collection, three ways of exploring it. */
+/* WUYOUXI — cinema and series index. */
 ;(function(){
 'use strict'
 const $=(s,root=document)=>root.querySelector(s)
@@ -1070,7 +1070,7 @@ function activate(el,selector,index){
 }
 // Every print has its own dimensions. No fixed-ratio crops or CSS upscaling.
 function picture(im,esc,opts={}){
- const source=im.thumb&&!opts.full?im.thumb:im.src
+ const source=im.thumb||im.src
  const type=opts.thumb?'index-print':`project-plate${opts.vi?' vi-plate':''}${im.video?' film-plate':''}`
  const size=opts.small?Math.min(im.width,im.displayWidth||im.width):im.width
  const upgrade=source!==im.src&&opts.large?` data-original="${esc(im.src)}"`:''
@@ -1099,16 +1099,29 @@ function upgrade(container){
    const src=el.dataset.original
    if(el.dataset.queued===src)continue
    el.dataset.queued=src
-   const large=new Image()
-   large.decoding='async'
-   large.onload=async()=>{
-     try{await large.decode()}catch{}
-     if(el.dataset.original!==src)return
-     el.src=src
-     el.removeAttribute('data-original')
+   // Keep the already visible preview if a long product sheet stalls or fails.
+   const load=attempt=>{
+     if(!el.isConnected||el.closest('[hidden]')||el.dataset.original!==src){
+       delete el.dataset.queued
+       return
+     }
+     const large=new Image()
+     large.decoding='async'
+     const failed=()=>{
+       if(attempt<2&&navigator.onLine!==false)setTimeout(()=>load(attempt+1),attempt?2400:700)
+       else delete el.dataset.queued
+     }
+     large.onerror=failed
+     large.onload=async()=>{
+       try{await large.decode()}catch{if(!large.naturalWidth){failed();return}}
+       if(!el.isConnected||el.dataset.original!==src)return
+       el.src=src
+       el.removeAttribute('data-original')
+       delete el.dataset.queued
+     }
+     large.src=src
    }
-   large.onerror=()=>{delete el.dataset.queued}
-   large.src=src
+   load(0)
  }
 }
 // Capture only horizontal movement. Vertical scrolling, links and pinch zoom stay native.
@@ -1210,7 +1223,7 @@ window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupH
    const {art:im,g}=rows[i]
    // The pipe toy cover is the first complete 1250 × 1500 panel, not the full seven-panel sheet.
    const leadOnly=g.id==='tunnel-toy'&&im===g.images[0]
-   return picture(im,esc,{vi:g.collection==='vi',leadOnly,full:(leadOnly||g.collection==='vi')&&!opts.thumb,...opts})
+   return picture(im,esc,{vi:g.collection==='vi',leadOnly,...opts})
  }
  function heading(i,plain=false){
    const title=groupHeading(rows[i].g.title)
@@ -1542,7 +1555,7 @@ window.mountPortfolioChapters=function({sets,curation,format,esc,gallery,chapter
      chapters.map((c,k)=>({im:group.images[c.lead],target:gallery(group)+'&'+chapterKey(group)+'='+k,title:c.label,count:displayCount(group,c.indices)}))
    shelf.classList.toggle('series-overview',unified)
    shelf.innerHTML=items.map(({title,count,im,target},j)=>`<a href="${esc(target)}" hidden draggable="false" data-chapter-for="${group.id}">
-    <span class="art-slot">${picture(im,esc,{large:true,vi:unified,full:unified})}</span>
+    <span class="art-slot">${picture(im,esc,{large:true,vi:unified})}</span>
     <span class="proof-text"><b>${esc(title)}</b><small>${esc(count)}</small>${arrow('out')}</span></a>`).join('')
    leaves=$$('a',shelf)
    tools.hidden=items.length<2
