@@ -53,6 +53,9 @@ async function prepare(){
 }
 self.addEventListener('install',e=>e.waitUntil(prepare()))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  // A previous cache can serve the retired selector during a first visit.
+  // Refresh the landing page only. Never interrupt an open project or a film.
+  const prior=(await caches.keys()).some(k=>k.startsWith(prefix+'ui:')&&k!==shell)
   await self.clients.claim()
   const index=await library()
   const wanted=new Set(index.blocks.map(([hash])=>at('device/'+hash+'.bin')))
@@ -65,6 +68,14 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
         if(!req.url.startsWith(base))continue
         if(name===recent?!keep.has(req.url):req.url.startsWith(at('device/'))&&!wanted.has(req.url))await c.delete(req)
       }
+    }
+  }
+  if(prior){
+    for(const c of await self.clients.matchAll({type:'window'})){
+      const url=new URL(c.url)
+      const simple=[...url.searchParams.keys()].every(k=>k==='scene'||k==='offline')
+      url.search=''
+      if(simple&&url.href===base)c.navigate(c.url).catch(()=>{})
     }
   }
 })()))

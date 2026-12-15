@@ -1,6 +1,8 @@
 'use strict'
 ;(()=>{
- if(!('serviceWorker' in navigator)||!window.isSecureContext||!('caches' in window))return
+ const offlineLink=new URL(location.href).searchParams.get('offline')==='1'
+ const supported='serviceWorker' in navigator&&window.isSecureContext&&'caches' in window
+ if(!supported&&!offlineLink)return
  const base=new URL('./',location.href)
  const at=name=>new URL(name,base).href
  const prefix='wuyouxi:'+base.pathname+':'
@@ -13,7 +15,7 @@
  '.device-ready[data-mode="loading"]{color:var(--accent,#9de805);font-variant-numeric:tabular-nums}.device-ready[data-mode="loading"] svg{display:none}'+
  '.device-note{position:fixed;z-index:5000;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,6px);width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;pointer-events:none;background:#271259;color:#f9f7ff;padding:13px 18px 13px 20px;font:500 14px/1.65 system-ui,"Microsoft YaHei",sans-serif;border-left:3px solid #9de805;box-shadow:0 7px 26px #16083840;opacity:0;transition:opacity .18s,transform .18s}'+
  '.device-note.visible{opacity:1;transform:translate(-50%,0)}'+
- '@media(max-width:1399px) and (min-width:821px){.topbar .device-ready:not([data-mode="loading"]) span{display:none}.show-window .tools{gap:8px}.show-window .view-modes{gap:12px}}'+
+ '@media(max-width:1100px) and (min-width:821px){.show-window .tools{gap:8px}}'+
  '@media(max-width:820px){.topbar .device-ready{font-size:13px;gap:5px}.topbar .device-ready svg{width:20px;height:20px}}'+
  '@media(max-width:370px){.topbar .device-ready:not([data-mode="loading"]) span{display:none}.topbar .device-ready{min-width:35px}.topbar .tools{gap:1px}}'
  document.head.append(styles)
@@ -22,11 +24,16 @@
  note.setAttribute('aria-live','polite')
  note.setAttribute('role','status')
  document.body.appendChild(note)
+ let timer
  const announce=t=>{
    clearTimeout(timer)
    note.textContent=t
    note.classList.add('visible')
    timer=setTimeout(()=>note.classList.remove('visible'),4000)
+ }
+ if(!supported){
+   announce('当前浏览器只支持在线浏览。请用系统浏览器打开离线链接。')
+   return
  }
  const button=document.createElement('button')
  button.type='button'
@@ -44,7 +51,7 @@
    const target=document.querySelector('.topbar .tools .quick-find')
    if(target&&!button.isConnected) target.before(button)
  }
- let timer,info,cache,controller,ready=false,progressBytes=0,stored=new Set(),opening,progressCount,reason=''
+ let info,cache,controller,ready=false,progressBytes=0,stored=new Set(),opening,progressCount,reason=''
  status('idle','离线','离线浏览 · 缓存全部作品，约 66 MB')
  insert()
  const keepButton=new MutationObserver(insert)
@@ -116,7 +123,7 @@
    intent(true)
    reason=''
    show()
-   if(user)announce('正在缓存全部作品，约 66 MB。点进度可暂停。')
+   if(user)announce('正在缓存约 66 MB，请保持页面打开。点进度可暂停。')
    try{
      const available=await navigator.storage?.estimate?.().catch(()=>null)
      if(available?.quota&&available.quota-(available.usage||0)<progressCount-progressBytes)throw new DOMException('storage','QuotaExceededError')
@@ -146,6 +153,7 @@
  }
  button.addEventListener('click',async()=>{
    if(controller){
+     requested=false
      reason='pause'
      intent(false)
      controller.abort()
@@ -165,12 +173,22 @@
    try{await connect();show();await cacheAll(true)}
    catch{announce('当前无法启用离线浏览，请用系统浏览器联网重试。')}
  })
+ // The offline link is explicit. Opening the regular public URL alone never
+ // starts a full download. Pausing in the current document cancels auto-resume.
+ let requested=offlineLink
  async function resume(){
    if(controller||ready)return
    try{
      await connect();show()
-     if(intent()&&navigator.onLine&&!controller&&!ready)await cacheAll(false)
-   }catch{}
+     if(requested){
+       requested=false
+       if(ready){announce('已缓存，可断网浏览全部作品。');return}
+       if(!navigator.onLine){requested=true;announce('请联网完成首次缓存。');return}
+       await cacheAll(true)
+     }else if(intent()&&navigator.onLine&&!controller&&!ready)await cacheAll(false)
+   }catch{
+     if(requested)announce('暂时无法缓存。请用系统浏览器联网重试。')
+   }
  }
  window.addEventListener('online',resume)
  window.addEventListener('pageshow',e=>{if(e.persisted&&!controller){opening=null;ready=false;resume()}})

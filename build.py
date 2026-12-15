@@ -20,6 +20,9 @@ def sha(data):
 def build():
     manifest = json.loads((PARTS/'checks.json').read_text(encoding='utf-8'))
     written = set()
+    # The archives hold the unchanged media. Use the current published
+    # presentation for the page, script and styles before verifying hashes.
+    presentation = {'index.html','assets/edition.css','assets/edition.js'}
     stats = dict(gallery=0, cache=0, bytes=0)
     def put(name, data):
         check(name not in written and re.fullmatch(r'[a-z0-9][a-zA-Z0-9._/-]*',name)
@@ -42,14 +45,14 @@ def build():
                 check(info.file_size < 10_000_000 and not info.is_dir(), name)
                 is_cache = bool(re.fullmatch(r'device/[a-f0-9]{64}\.bin', name))
                 check(is_cache == (tag == 'cache'), name)
-                data = z.read(info)
+                data = (WEB/name).read_bytes() if name in presentation else z.read(info)
                 if is_cache:
                     check(sha(data) == Path(name).stem, name)
                 else:
                     stats['bytes'] += len(data)
                 put(name, data)
                 stats[tag] += 1
-    check(stats == dict(gallery=1497,cache=72,bytes=254746705),stats)
+    check(stats == dict(gallery=1497,cache=72,bytes=254682135),stats)
     for k in ['device.js','library.json','app.webmanifest','icon192.png','icon.png']:
         put(k,(WEB/k).read_bytes())
     library = json.loads((SITE/'library.json').read_bytes())
