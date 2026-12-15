@@ -32,10 +32,42 @@ async function prepare(){
   const index=await library()
   const assets=['index.html','app.webmanifest','icon.png','icon192.png','device.js',...Object.keys(index.essentials)]
   await Promise.all(assets.map(k=>save(k,index.essentials[k])))
+  // Install every changed block first when an earlier complete library is present.
+  // An interrupted network request must leave the old offline edition working.
+  if(await caches.has(storage(index.version))){
+    const c=await caches.open(storage(index.version))
+    const keys=(await c.keys()).filter(k=>k.url.startsWith(at('device/')))
+    if(keys.length>=index.blocks.length){
+      for(const [hash,len] of index.blocks){
+        const url=at('device/'+hash+'.bin')
+        if(await c.match(url))continue
+        const resp=await fetch(url,{credentials:'omit',cache:'no-store'})
+        if(!resp.ok)throw Error('Unable to refresh stored works')
+        const buf=await resp.arrayBuffer()
+        if(buf.byteLength!==len||await digest(buf)!==hash)throw Error('Invalid media update')
+        await c.put(url,new Response(buf,{headers:{'Content-Type':'application/octet-stream','Content-Length':String(len)}}))
+      }
+    }
+  }
   await self.skipWaiting()
 }
 self.addEventListener('install',e=>e.waitUntil(prepare()))
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  await self.clients.claim()
+  const index=await library()
+  const wanted=new Set(index.blocks.map(([hash])=>at('device/'+hash+'.bin')))
+  const keep=new Set(Object.keys(index.files).map(at))
+  for(const name of await caches.keys()){
+    if(name!==shell&&name.startsWith(prefix+'ui:'))await caches.delete(name)
+    if(name===storage(index.version)||name===recent){
+      const c=await caches.open(name)
+      for(const req of await c.keys()){
+        if(!req.url.startsWith(base))continue
+        if(name===recent?!keep.has(req.url):req.url.startsWith(at('device/'))&&!wanted.has(req.url))await c.delete(req)
+      }
+    }
+  }
+})()))
 function sendBlob(req,blob,type){
   let from=0,to=blob.size-1,status=200
   const headers={'Accept-Ranges':'bytes','Cache-Control':'no-store','Content-Type':type,'X-Content-Type-Options':'nosniff'}
