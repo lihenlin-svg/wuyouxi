@@ -52,7 +52,15 @@ def build():
                     stats['bytes'] += len(data)
                 put(name, data)
                 stats[tag] += 1
-    check(stats == dict(gallery=1693,cache=82,bytes=304553530),stats)
+    # Small thumbnail indexes are independent of the archived, immutable artwork.
+    for file in sorted((WEB/'assets').glob('frames-*.json')):
+        name = file.relative_to(WEB).as_posix()
+        data = file.read_bytes()
+        check(isinstance(json.loads(data), dict), name)
+        put(name, data)
+        stats['bytes'] += len(data)
+        stats['gallery'] += 1
+    check(stats == dict(gallery=1696,cache=82,bytes=306153495),stats)
     for k in ['device.js','library.json','app.webmanifest','icon192.png','icon.png']:
         put(k,(WEB/k).read_bytes())
     library = json.loads((SITE/'library.json').read_bytes())
