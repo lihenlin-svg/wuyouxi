@@ -1837,3 +1837,109 @@ html[data-edition] .topbar{border-color:var(--line)}
   font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif
  }
 }
+/* An uninterrupted run uses the existing reader at the available width. */
+[data-edition] .reader-commerce .reader-roll{
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0;
+  margin:0 auto clamp(12px,1.45vw,32px); width:100%; align-items:start
+}
+[data-edition] .reader-commerce .reader-roll:last-child{margin-bottom:0}
+[data-edition] .reader-commerce.reader-scrolling .reader-roll .reader-leaf{
+  grid-column:1/-1; margin:0; min-width:0; width:100%; line-height:0
+}
+[data-edition] .reader-commerce.reader-scrolling .reader-roll [data-tile="4"]{grid-column:auto/span 1}
+[data-edition] .reader-commerce.reader-scrolling .reader-roll [data-tile="2"]{grid-column:auto/span 2}
+[data-edition] .reader-commerce .reader-roll .reader-art,
+[data-edition] .reader-commerce .reader-roll .reader-picture,
+[data-edition] .reader-commerce .reader-roll .reader-picture img{
+  display:block; width:100%; height:auto; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; object-fit:contain
+}
+[data-edition] .reader-commerce .reader-roll .reader-picture{overflow:visible;aspect-ratio:var(--art-r)}
+[data-edition] .reader-commerce .reader-roll .reader-art:focus-visible{outline-offset:-3px}
+[data-edition] .reader-commerce.one-scroll .reader-pager,
+[data-edition] .reader-commerce.one-scroll .reader-progress,
+[data-edition] .reader-commerce.one-scroll [data-read="picker"]{display:none}
+[data-edition] .reader-commerce.one-scroll .reader-modes{justify-content:space-between;width:100%}
+[data-edition] .reader-commerce.one-scroll .reader-modes [data-read="stream"]{
+  display:none
+}
+[data-edition] .reader-commerce .reader-head h1{word-break:normal;text-wrap:balance}
+@media(max-width:999px){
+
+}
+@media(max-width:700px){
+ [data-edition] .reader-commerce.reader-scrolling .reader-roll [data-tile="4"]{grid-column:auto/span 2}
+ [data-edition] .reader-commerce.reader-scrolling .reader-roll [data-tile="2"]{grid-column:1/-1}
+}
+[data-edition] .reader-commerce .product-name{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+[data-edition] .reader-commerce.one-scroll .long-caption{display:flex;align-items:center;gap:8px;color:var(--reader-accent);font-weight:650;min-height:40px}
+[data-edition] .reader-commerce.one-scroll .reader-modes .reader-size{width:auto;min-width:76px;min-height:42px}
+[data-edition] .reader-commerce.one-scroll .reader-size span{display:inline}
+@media(max-width:999px){
+
+ [data-edition] .reader-commerce.one-scroll .reader-context{display:none}
+}
+/* All reader layouts share the same measuring rules. Keep the pixel-level zoom independent. */
+[data-edition] .reader-gallery{
+  --view-h:max(180px,calc(100svh - var(--top,80px) - 54px))
+}
+[data-edition] .reader-stage .reader-art .reader-picture:is(.reader-column,.reader-focus):not(.reader-long):not(.reader-full-page){
+  width:min(100%,var(--art-w),calc(var(--view-h) * var(--art-r)))
+}
+[data-edition] .reader-stage .reader-art .reader-long:not(.reader-crop){
+  width:100%;height:auto;max-width:none;max-height:none
+}
+[data-edition] .reader-stage .reader-art .reader-long:not(.reader-crop) img{
+  display:block;width:100%;height:auto;max-height:none;object-fit:contain;object-position:top center
+}
+[data-edition] .reader-gallery.reader-scrolling .reader-stage .reader-roll .reader-art .reader-picture.reader-column{
+ width:100%;max-width:none;outline:none;box-shadow:none
+}
+[data-edition] .reader-gallery.reader-scrolling .reader-stage .reader-roll .reader-art:hover .reader-picture{outline:none;box-shadow:none}
+[data-edition] .reader-gallery.reader-scrolling .reader-stage .reader-roll .reader-art:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+[data-edition] .reader-gallery .reader-leaf .reader-art{grid-template-columns:minmax(0,1fr)}
+[data-edition] .reader-gallery .reader-head h1{text-wrap:balance}
+[data-edition] .reader-gallery .reader-context span{white-space:normal;overflow-wrap:anywhere}
+[data-edition] .reader-gallery .reader-context{min-width:0}
+[data-edition] .reader-gallery .reader-toolbar{box-sizing:border-box}
+[data-edition] .reader-gallery .reader-viewport .reader-picture.reader-native{width:var(--art-w);height:var(--art-h)}
+@media(max-width:999px){
+ [data-edition] .reader-gallery{--view-h:max(206px,calc(100svh - 248px))}
+ [data-edition] .reader-gallery.reader-scrolling .reader-stage{
+   margin-inline:calc(-1 * var(--pad));width:auto;min-width:0
+ }
+ [data-edition] .reader-gallery .reader-toolbar{
+   margin-inline:calc(-1 * var(--pad));padding-inline:var(--pad)
+ }
+ [data-edition] .reader-gallery .reader-context{flex-basis:100%;flex-wrap:wrap}
+}
+@media(max-width:999px) and (orientation:landscape){
+ [data-edition] .reader-gallery{--view-h:max(152px,calc(100svh - 108px))}
+ [data-edition] .reader-gallery .reader-toolbar{padding-block:3px;gap:3px 8px}
+ [data-edition] .reader-gallery:not(.reader-vi) .reader-toolbar .reader-context{display:none}
+ [data-edition] .reader-gallery .reader-toolbar .reader-progress{height:22px}
+}
+[data-scene=cinema] .feature-art [data-media]{inset:0;width:100%;height:100%}
+[data-scene=cinema] .feature-art .show-layer img{
+  max-width:100%;max-height:100%;width:min(100cqw,calc(100cqh * var(--aspect)),var(--native-width,100cqw));
+  height:auto;object-fit:contain;object-position:center;translate:none
+}
+[data-scene=cinema] .feature-art .show-layer[data-work-page="120"] img{translate:none}
+[data-edition] .cinema-player:not(:fullscreen){
+  --film-h:max(52svh,calc(100svh - 305px));
+  width:100%;aspect-ratio:var(--film-aspect,1.777778);
+  max-width:calc(var(--film-h) * var(--film-aspect,1.777778));max-height:var(--film-h)
+}
+[data-edition] .cinema-screen .cinema-player video{object-fit:contain;object-position:center}
+@media(max-width:1100px){
+ [data-edition] .cinema-player:not(:fullscreen){--film-h:calc(100svh - 40px)}
+}
+@media(max-width:680px){
+ [data-edition] .cinema-screen .cinema-player:not(:fullscreen){
+   width:calc(100% + var(--pad) * 2);max-width:min(100vw,calc(var(--film-h) * var(--film-aspect,1.777778)));
+   position:relative;left:50%;margin:0;transform:translateX(-50%)
+ }
+}
+@media(orientation:landscape) and (max-height:520px){
+ [data-edition] .cinema-player:not(:fullscreen){--film-h:calc(100svh - 28px)}
+}

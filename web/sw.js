@@ -31,24 +31,9 @@ async function prepare(){
   await save('library.json','__CATALOG__')
   const index=await library()
   const assets=['index.html','app.webmanifest','icon.png','icon192.png','device.js',...Object.keys(index.essentials)]
-  await Promise.all(assets.map(k=>save(k,index.essentials[k])))
-  // Install every changed block first when an earlier complete library is present.
-  // An interrupted network request must leave the old offline edition working.
-  if(await caches.has(storage(index.version))){
-    const c=await caches.open(storage(index.version))
-    const keys=(await c.keys()).filter(k=>k.url.startsWith(at('device/')))
-    if(keys.length>=index.blocks.length){
-      for(const [hash,len] of index.blocks){
-        const url=at('device/'+hash+'.bin')
-        if(await c.match(url))continue
-        const resp=await fetch(url,{credentials:'omit',cache:'no-store'})
-        if(!resp.ok)throw Error('Unable to refresh stored works')
-        const buf=await resp.arrayBuffer()
-        if(buf.byteLength!==len||await digest(buf)!==hash)throw Error('Invalid media update')
-        await c.put(url,new Response(buf,{headers:{'Content-Type':'application/octet-stream','Content-Length':String(len)}}))
-      }
-    }
-  }
+  await Promise.all(assets.map(k=>save(k,k==='device.js'?index.deviceSha:index.essentials[k])))
+  // Existing media paths are immutable. Let the page resume only the new
+  // blocks without making installation depend on a large mobile transfer.
   await self.skipWaiting()
 }
 self.addEventListener('install',e=>e.waitUntil(prepare()))
@@ -73,9 +58,11 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
   if(prior){
     for(const c of await self.clients.matchAll({type:'window'})){
       const url=new URL(c.url)
-      const simple=[...url.searchParams.keys()].every(k=>k==='scene'||k==='offline')
+      const project=url.searchParams.get('work')
+      const landing=!project||index.newProjects.includes(project)
       url.search=''
-      if(simple&&url.href===base)c.navigate(c.url).catch(()=>{})
+      url.hash=''
+      if(landing&&(url.href===base||url.href===at('index.html')))c.navigate(c.url).catch(()=>{})
     }
   }
 })()))

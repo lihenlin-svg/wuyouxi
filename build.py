@@ -52,10 +52,12 @@ def build():
                     stats['bytes'] += len(data)
                 put(name, data)
                 stats[tag] += 1
-    check(stats == dict(gallery=1497,cache=72,bytes=254682532),stats)
+    check(stats == dict(gallery=1693,cache=82,bytes=304555185),stats)
     for k in ['device.js','library.json','app.webmanifest','icon192.png','icon.png']:
         put(k,(WEB/k).read_bytes())
     library = json.loads((SITE/'library.json').read_bytes())
+    check(sha((SITE/'device.js').read_bytes()) == library['deviceSha'], 'Wrong device script')
+    check(len(library['files']) == 1560 and len(library['newProjects']) == 9, 'Missing media')
     for digest, length in library['blocks']:
         check((SITE/'device'/(digest+'.bin')).stat().st_size == length, digest)
     for name, digest in library['essentials'].items():

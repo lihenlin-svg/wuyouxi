@@ -52,7 +52,7 @@
    if(target&&!button.isConnected) target.before(button)
  }
  let info,cache,controller,ready=false,progressBytes=0,stored=new Set(),opening,progressCount,reason=''
- status('idle','离线','离线浏览 · 缓存全部作品，约 66 MB')
+ status('idle','离线','离线浏览 · 缓存全部作品，约 79 MB')
  insert()
  const keepButton=new MutationObserver(insert)
  keepButton.observe(document.body,{childList:true,subtree:true})
@@ -79,6 +79,19 @@
    stored=new Set(actual.map(req=>req.url))
    progressBytes=info.blocks.filter(([id])=>stored.has(packUrl(id))).reduce((n,e)=>n+e[1],0)
    progressCount=info.blocks.reduce((n,e)=>n+e[1],0)
+   const previous=info.previousBlockCount
+   // A user who previously saved the full edition should get just the new works.
+   // Remember the attempt so pausing it remains effective on later visits.
+   if(previous>0&&previous<info.blocks.length&&progressBytes<progressCount&&
+      info.blocks.slice(0,previous).every(([id])=>stored.has(packUrl(id)))){
+     try{
+       const key=prefix+'upgraded'
+       if(localStorage.getItem(key)!==info.release){
+         localStorage.setItem(key,info.release)
+         intent(true)
+       }
+     }catch{}
+   }
  }
  async function connect(){
    if(!opening)opening=open().catch(e=>{opening=null;throw e})
@@ -94,7 +107,7 @@
      status('loading',pct,'正在缓存作品 '+pct+'，点击暂停')
    }else if(progressBytes||intent()){
      status('paused','继续','继续缓存全部作品')
-   }else status('idle','离线','离线浏览 · 缓存全部作品，约 66 MB')
+   }else status('idle','离线','离线浏览 · 缓存全部作品，约 79 MB')
  }
  async function save(id,bytes,signal){
    const url=packUrl(id)
@@ -123,7 +136,7 @@
    intent(true)
    reason=''
    show()
-   if(user)announce('正在缓存约 66 MB，请保持页面打开。点进度可暂停。')
+   if(user)announce('正在缓存约 '+Math.max(1,Math.round((progressCount-progressBytes)/1e6))+' MB，请保持页面打开。点进度可暂停。')
    try{
      const available=await navigator.storage?.estimate?.().catch(()=>null)
      if(available?.quota&&available.quota-(available.usage||0)<progressCount-progressBytes)throw new DOMException('storage','QuotaExceededError')
