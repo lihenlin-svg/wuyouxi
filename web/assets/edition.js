@@ -729,12 +729,15 @@ function makePaper(main,spare,allowTexture=true){
      // Integrate the tangent on a cylindrical arc of length u.
      float u=point.x, y=point.y-.5;
      float sweep=turn.y*u;
-     float a=turn.x+turn.z*2.*y-turn.y+sweep;
+     // At a lifted corner the unsupported edge bows gently away from
+      // the page block. Use the same curve for its moving shadow below.
+      float v=2.*y;
+      float a=turn.x+turn.z*v-abs(turn.z)*.46*(1.-v*v)-turn.y+sweep;
      float d=(sweep<.00005)?u:u*sin(sweep)/sweep;
      float rise=d*sin(a);
-     float lift=1.+.055*rise;
+     float lift=1.+.076*rise;
      xy.x=d*cos(a)*(1.+.024*rise*turn.w);
-     xy.y=.5+y*lift-.055*turn.z*u;
+     xy.y=.5+y*lift-.095*turn.z*u*u;
      float angle=a+sweep;
      light=vec3(cos(angle),sin(angle),rise);
    }
@@ -751,14 +754,15 @@ function makePaper(main,spare,allowTexture=true){
  uniform sampler2D face;
  void main(){
     if(shade){
-      float a=turn.x+turn.z*(2.*uv.y-1.);
+      float v=2.*uv.y-1.;
+      float a=turn.x+turn.z*v-abs(turn.z)*.46*(1.-v*v);
       float d=turn.y<.00005?1.:sin(turn.y)/turn.y;
       float z=d*sin(a);
       float tip=d*cos(a)*(1.+.024*z*turn.w);
       float dist=max(0.,uv.x-tip);
       float k=smoothstep(.0,.12,turn.w)*(1.-smoothstep(.72,1.,turn.w));
-      float nearShadow=.23*exp(-dist/(.008+.035*z));
-      float farShadow=.19*exp(-dist/(.028+.123*z));
+      float nearShadow=.30*exp(-dist/(.008+.035*z));
+      float farShadow=.23*exp(-dist/(.028+.123*z));
       color=vec4(.04,.02,.075,k*(nearShadow+farShadow));
       return;
     }
@@ -767,7 +771,7 @@ function makePaper(main,spare,allowTexture=true){
     vec3 rgb=mix(vec3(1.),art.rgb,art.a);
     if(any(lessThan(st,vec2(0.)))||any(greaterThan(st,vec2(1.))))rgb=vec3(1.);
     float diffuse=.69+.31*light.x;
-    float satin=.112*light.y*pow(max(0.,dot(light.xy,vec2(.740,.6726))),32.);
+    float satin=.155*light.y*pow(max(0.,dot(light.xy,vec2(.74,.6726))),27.);
     float rim=(1.-smoothstep(.08,1.17,(1.-uv.x)/max(fwidth(uv.x),1./ink.y)))*light.y;
     rgb=rgb*(diffuse+.018*light.z)+vec3(1.,.994,.985)*satin;
     color=vec4(mix(rgb,vec3(1.,.977,.943),rim*.64),1.);
@@ -884,8 +888,8 @@ function makePaper(main,spare,allowTexture=true){
    // Previous page retraces the very same path. At zero the whole page is
    // laid down, at one only the outer binding edge is visible.
    const p=clamp(side>0?f:1-f,0,1),beta=Math.acos(1-p)
-   const swing=Math.sin(2*beta),bend=.326*swing
-   const bias=clamp(anchor*.085+skew*.078,-.134,.134)*swing
+   const swing=Math.sin(2*beta),bend=.374*swing
+   const bias=clamp(anchor*.119+skew*.095,-.123,.123)*swing
    if(mode==='mesh'&&gl.isContextLost())flat()
    if(mode==='paper'){draw2(beta,bend,p,bias);return}
    gl.clear(gl.COLOR_BUFFER_BIT)
@@ -897,14 +901,29 @@ function makePaper(main,spare,allowTexture=true){
  }
  main.addEventListener('webglcontextlost',e=>{e.preventDefault();permanent=true;if(sheet&&mode==='mesh')flat()})
  main.addEventListener('webglcontextrestored',()=>{if(!sheet)mode='pending';permanent=false})
- return {warm:plan,start,draw,end(){main.hidden=true;spare.hidden=true;plane.replaceChildren();sheet=null},kind(){return mode}}
+ function dispose(){
+   sheet=null;permanent=true
+   if(!gl||gl.isContextLost())return
+   for(const tex of textures)gl.deleteTexture(tex.id)
+   if(buffer)gl.deleteBuffer(buffer)
+   if(triangles)gl.deleteBuffer(triangles)
+   if(prog)gl.deleteProgram(prog)
+   gl.getExtension('WEBGL_lose_context')?.loseContext()
+ }
+ return {warm:plan,start,draw,dispose,end(){main.hidden=true;spare.hidden=true;plane.replaceChildren();sheet=null},kind(){return mode}}
 }
-const albumMarkup="<div id=\"album\" aria-label=\"品牌 VI 画册\">\n  <header class=\"bar\">\n    <div class=\"gate\"><a id=\"leave\" href=\"#archive\" title=\"返回作品目录\" aria-label=\"返回作品目录\"><svg class=\"ico\" viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" aria-hidden=\"true\"><path stroke=\"currentColor\" stroke-width=\"1.8\" d=\"M22 12H2m7-7-7 7 7 7\"/></svg><span>作品目录</span></a><button id=\"home\" type=\"button\" aria-label=\"打开品牌目录\" title=\"品牌目录\"></button></div>\n    <nav id=\"tabs\" aria-label=\"切换品牌\"></nav>\n    <div id=\"tools\">\n      <button id=\"chooser\" title=\"按章节选图\" aria-label=\"按章节选图\" aria-haspopup=\"dialog\" aria-controls=\"shelf\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-grid\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z\"/></svg><span>选图</span></button>\n      <button id=\"enlarge\" aria-label=\"放大查看\" title=\"放大查看\" aria-haspopup=\"dialog\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-zoom\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-12 0h9m-4.5-4.5v9M16 16l5 5\"/></svg></button>\n      <button id=\"full\" aria-label=\"全屏\" title=\"全屏\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-full\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 3H3V8M16 3H21V8M8 21H3V16M16 21H21V16\"/></svg><svg viewBox=\"0 0 24 24\" class=\"ico ico-restore\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8H8V3M21 8H16V3M3 16H8V21M21 16H16V21\"/></svg></button>\n    </div>\n  </header>\n  <section id=\"stage\" aria-label=\"翻页阅读\" aria-roledescription=\"画册\">\n    <div id=\"desk\">\n      <div id=\"book\">\n        <div class=\"board\" aria-hidden=\"true\"></div>\n        <div class=\"pile\" aria-hidden=\"true\"></div>\n        <div class=\"openbook\">\n          <div id=\"under\" aria-hidden=\"true\"></div>\n          <div id=\"onpaper\"></div>\n        </div>\n        <canvas id=\"curl\" hidden aria-hidden=\"true\"></canvas>\n        <div id=\"backup\" hidden aria-hidden=\"true\"><div class=\"cast\"></div><div class=\"loose\"></div></div>\n        <div id=\"surface\" role=\"group\" aria-label=\"拖动书角翻页，点画面中央放大\"></div>\n      </div>\n    </div>\n    <button type=\"button\" class=\"turn prev\" id=\"prev\" aria-label=\"上一页\" title=\"上一页\" disabled><span class=\"signal\" aria-hidden=\"true\"><svg viewBox=\"0 0 70 24\" class=\"pulse\" fill=\"currentColor\"><path d=\"M0 0h10l12 12-12 12H0l12-12z\"/><path d=\"M16 0h10l12 12-12 12H16l12-12z\"/><path d=\"M32 0h10l12 12-12 12H32l12-12z\"/><path d=\"M48 0h10l12 12-12 12H48l12-12z\"/></svg></span><span class=\"hint\">上一页</span></button>\n    <button type=\"button\" class=\"turn next\" id=\"next\" aria-label=\"下一页\" title=\"下一页\"><span class=\"signal\" aria-hidden=\"true\"><svg viewBox=\"0 0 70 24\" class=\"pulse\" fill=\"currentColor\"><path d=\"M0 0h10l12 12-12 12H0l12-12z\"/><path d=\"M16 0h10l12 12-12 12H16l12-12z\"/><path d=\"M32 0h10l12 12-12 12H32l12-12z\"/><path d=\"M48 0h10l12 12-12 12H48l12-12z\"/></svg></span><span class=\"hint\">下一页</span></button>\n  </section>\n  <footer id=\"folio\">\n    <div class=\"caption\"><span id=\"count\"><strong>01</strong><span>/</span><b>15</b></span><span class=\"divider\"></span><span id=\"label\">品牌标志</span></div>\n    <div class=\"rail\"><input type=\"range\" id=\"track\" step=\"1\" min=\"1\" max=\"15\" value=\"1\" aria-label=\"跳至指定页面\"><output id=\"seek\" for=\"track\" hidden></output></div>\n    <button id=\"rotate\" type=\"button\" aria-label=\"横屏看大图\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-turn\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M1.5 9a10.5 10.5 0 0 1 6-7M3 1l4.5 1L6 6m16.5 9a10.5 10.5 0 0 1-6 7M21 23l-4.5-1 1.5-4M3 12l9-9 9 9-9 9Z\"/></svg><span>横屏看</span></button>\n    <button id=\"directory\" type=\"button\" aria-haspopup=\"dialog\" aria-controls=\"brands\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-stack\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 6h8v12H2zM14 6h8v12h-8zM12 5v14\"/></svg><span>品牌目录</span></button>\n  </footer>\n  <button type=\"button\" id=\"exitFocus\" aria-label=\"退出全屏\" title=\"退出全屏\" hidden><svg viewBox=\"0 0 24 24\" class=\"ico ico-restore\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8H8V3M21 8H16V3M3 16H8V21M21 16H16V21\"/></svg></button>\n  <span role=\"status\" aria-live=\"polite\" class=\"sr\" id=\"announce\"></span>\n</div>\n<dialog id=\"brands\" aria-labelledby=\"brandsTitle\"><div class=\"modalhead\"><h2 id=\"brandsTitle\">品牌目录</h2><button class=\"close\" aria-label=\"关闭目录\" autofocus><svg viewBox=\"0 0 24 24\" class=\"ico ico-close\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M5 19 19 5\"/></svg></button></div><div id=\"volumes\"></div></dialog>\n<dialog id=\"shelf\" aria-labelledby=\"shelfTitle\"><div class=\"modalhead\"><h2 id=\"shelfTitle\">选图</h2><button class=\"close\" aria-label=\"关闭选图\" autofocus><svg viewBox=\"0 0 24 24\" class=\"ico ico-close\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M5 19 19 5\"/></svg></button></div><div class=\"swap\"><button id=\"swap\" type=\"button\">切换品牌 <svg viewBox=\"0 0 24 24\" class=\"ico ico-stack\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 6h8v12H2zM14 6h8v12h-8zM12 5v14\"/></svg></button></div><div id=\"chapters\"></div></dialog>\n<dialog id=\"zoom\" aria-label=\"放大查看\"><div class=\"modalhead\"><span id=\"zoomName\"></span><div class=\"zoom-tools\"><button type=\"button\" aria-label=\"缩小\" id=\"less\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-minus\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16\"/></svg></button><button type=\"button\" aria-label=\"放大\" id=\"more\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-plus\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16M12 4v16\"/></svg></button><button type=\"button\" class=\"close\" aria-label=\"退出放大\" autofocus><svg viewBox=\"0 0 24 24\" class=\"ico ico-close\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M5 19 19 5\"/></svg></button></div></div><div id=\"pan\" tabindex=\"0\"><img alt=\"\" draggable=\"false\"></div></dialog>",albumStyle=":host{--lime:#a0e807;--purple:#3b1b8b;--ink:#1e1047;--panel:#241151;--paper:#f7f5f0;--white:#fcfaff;--quiet:#d4c9f4;--line:rgba(210,194,255,.24);--font:'PingFang SC','Microsoft YaHei',system-ui,sans-serif;--display:Headline,var(--font);--d:1;--desk:clamp(20px,3.3vw,94px);--top:clamp(54px,6.95dvh,80px);--bot:clamp(54px,6.65dvh,76px);--circle:clamp(54px,min(5vw,8dvh),88px);--gutter:calc(var(--circle) + clamp(29px,4.4vw,136px));--paper-space:clamp(8px,1.3dvh,17px);--ease:cubic-bezier(.2,.68,.24,1);font-family:var(--font);color:var(--white);background:#211047;color-scheme:dark;-webkit-text-size-adjust:100%;scrollbar-color:var(--lime) var(--ink);scrollbar-width:thin}\n*{box-sizing:border-box}\nh1,h2,h3,p,button{margin:0}\n:host{display:block;position:fixed;inset:0;height:100%;width:100%;overflow:hidden;z-index:2147480;text-align:left;line-height:normal;letter-spacing:normal;font-weight:400;font-size:16px}\n:host{background:radial-gradient(ellipse 84% 110% at 49% 29%,#5325b9 0%,#391a87 54%,#21104e 100%);isolation:isolate}\na,button,input{color:inherit;text-decoration:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}\nbutton{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;gap:10px;background:transparent;border:0;padding:0;font-weight:650;transition:color .22s var(--ease)}\na:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--lime);outline-offset:2px}\nbutton:disabled{cursor:default}\n[hidden]{display:none!important}\nsvg,img{display:block;pointer-events:none}\nimg{-webkit-user-drag:none;user-select:none}\n.ico{width:1.32em;height:1.32em;flex-shrink:0}\n.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}\n#album{position:absolute;inset:0;display:grid;grid-template-rows:var(--top) minmax(0,1fr) var(--bot);width:100%;height:100%;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none;overflow:hidden}\n.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 var(--desk);z-index:3;position:relative}\n#home{justify-self:start}\n.wuyouxi{width:clamp(103px,min(8.5vw,16dvh),167px);height:auto}\n#tabs{display:flex;gap:clamp(19px,3.3vw,84px);height:100%;align-items:center;justify-content:space-between}\n#tabs a{position:relative;display:grid;place-items:center;font:730 clamp(15px,1.14vw,22px)/1 var(--display);min-width:44px;min-height:44px;white-space:nowrap;letter-spacing:-.025em;color:#e2dafa;transition:color .18s}\n#tabs a::after{content:'';height:2px;position:absolute;bottom:4px;left:1px;right:1px;transform:scaleX(0);transition:transform .2s var(--ease);background:currentColor}\n#tabs a[aria-current=true]{color:var(--lime)}\n#tabs a[aria-current=true]::after{transform:scaleX(1)}\n#tools,.zoom-tools{display:flex;align-items:center;justify-self:end;gap:clamp(4px,.65vw,18px);margin-right:-8px}\n#tools button,.zoom-tools button{font-size:clamp(14px,.92vw,20px)}\n#tools .ico,.zoom-tools .ico{width:clamp(20px,1.33vw,30px);height:auto}\n#chooser{margin-right:clamp(0px,.78vw,15px)}\n#chooser .ico{color:var(--lime);width:1.15em}\n#full .ico-restore,.big #full .ico-full{display:none}\n.big #full .ico-restore{display:block}\n/* One complete design spans the open book. */\n#stage{position:relative;grid-row:2;grid-column:1;min-height:0;margin:0;min-width:0}\n#desk{position:absolute;inset:var(--paper-space) var(--gutter) calc(var(--paper-space) + 5px);display:grid;place-items:center}\n#book{position:relative;--depth:6px;--right:6px;--left:3px;isolation:isolate;min-width:1px;min-height:1px;visibility:hidden}\n#book.ready{visibility:visible}\n.board{position:absolute;inset:-3px calc(-3px - var(--right)) -8px calc(-3px - var(--left));border-radius:4px 5px 6px 6px;background:linear-gradient(to right,#110d1f,#413057 1px,#191626 5px,#17131f 99.8%,#4d3d52);box-shadow:0 1px 1px #bbb2dc42 inset,0 2px 2px #08061770,0 6px 14px #1009297a,0 20px 36px -10px #10052e8c,0 35px 100px -12px #12062c6b;pointer-events:none}\n.pile{position:absolute;top:1px;bottom:-5px;left:0;right:calc(0px - var(--right));border-radius:0 2px 3px 1px;background:repeating-linear-gradient(to bottom,#f3eee8 0px,#c4bcb7 1px,#978d88 1.6px,#f8f6ef 2.5px);box-shadow:0 1px 2px #080717ca}\n.pile:before{content:\"\";display:block;position:absolute;inset:0 0 3px;background:repeating-linear-gradient(90deg,#f7f4ea,#bdb9b1 1px,#948e85 1.3px,#f2eee9 2px)}\n.openbook,#under,#onpaper,#surface{position:absolute;inset:0}\n.openbook{background:white;isolation:isolate;box-shadow:0 1px 2px #0a082c61}\n#onpaper,#under{background:white}\n.openbook img{display:block;width:100%;height:100%;object-fit:contain}\n#surface{z-index:3;cursor:zoom-in;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}\n#surface[data-point=prev]{cursor:w-resize}#surface[data-point=next]{cursor:e-resize}\n#surface.dragging{cursor:grabbing}\n#book canvas{position:absolute;pointer-events:none;inset:-20% -12.5%;width:125%;height:140%;z-index:2}\n#backup,#backup .loose,#backup .cast{position:absolute;inset:0;pointer-events:none}\n#backup{z-index:2}\n#backup .loose{background:white;isolation:isolate;transform-origin:left top;will-change:transform}\n#backup .loose:after{content:\"\";position:absolute;inset:0;background:linear-gradient(99deg,transparent,rgba(255,255,255,var(--gloss)) 31%,rgba(25,13,39,var(--dim)))}\n#backup img{display:block;width:100%;height:100%;object-fit:contain}\n#book.busy{cursor:wait}\n.turn{position:absolute;z-index:4;top:50%;transform:translate(-50%,-50%);width:calc(var(--circle) + 16px);height:calc(var(--circle) + 60px);display:grid;place-items:center;transition:opacity .25s}\n.turn.prev{left:var(--arrow-left,7%)}.turn.next{left:calc(100% - var(--arrow-left,7%))}\n.signal{width:var(--circle);color:var(--lime);display:block;pointer-events:none}\n.prev .signal{transform:scaleX(-1)}\n.pulse{width:100%;height:auto;display:block;overflow:visible;filter:drop-shadow(0 0 2px #b4ff325c) drop-shadow(0 0 6px #a5ee122e);transition:filter .22s ease}\n.pulse path:nth-child(1){--offset:-.84s;opacity:.26}\n.pulse path:nth-child(2){--offset:-.62s;opacity:.5}\n.pulse path:nth-child(3){--offset:-.40s;opacity:.74}\n.pulse path:nth-child(4){--offset:-.18s;opacity:1}\n.turn:not(:disabled) .pulse path{animation:arrowBreath 1.68s linear var(--offset) infinite}\n@keyframes arrowBreath{\n 0%,100%{opacity:.15}\n 5%{opacity:.35}\n 11%{opacity:.87}\n 15%{opacity:1}\n 20%{opacity:.95}\n 28%{opacity:.73}\n 41%{opacity:.46}\n 54%{opacity:.25}\n 66%,91%{opacity:.15}\n}\n.turn .hint{position:absolute;top:calc(50% + var(--circle)*.24 + 11px);color:#f2edff;font:600 clamp(13px,.94vw,18px)/1.1 var(--font);letter-spacing:.04em;white-space:nowrap}\n.turn:disabled{opacity:.29}.turn:disabled .signal{color:#e1d6ff}.turn:disabled .pulse{filter:none}\n.turn:disabled .hint{visibility:hidden}\n.turn.engaged .signal,.turn:active:not(:disabled) .signal{color:#d3ff6d}\n.turn:focus-visible{outline-offset:-2px;border-radius:8px}\n#folio{display:flex;align-items:center;justify-content:space-between;gap:clamp(23px,3.1vw,73px);padding:0 var(--desk);z-index:3;position:relative}\n.caption,#count{display:flex;align-items:center;white-space:nowrap}\n.caption{min-width:0;gap:clamp(15px,1.6vw,32px);flex-shrink:1}\n#count{gap:8px;line-height:1;font-weight:650;font-size:clamp(14px,1vw,20px);font-variant-numeric:tabular-nums}\n#count>strong{font:800 clamp(28px,2.12vw,45px)/1 Narrow,var(--font);color:var(--lime)}\n#count span{opacity:.66}.divider{width:1px;height:17px;background:var(--line);flex:none}\n#label{font-size:clamp(14px,1vw,20px);font-weight:580;overflow:hidden;text-overflow:ellipsis;max-width:33vw;letter-spacing:.008em}\n#directory,#rotate{white-space:nowrap;flex-shrink:0;font-size:clamp(14px,1vw,20px)}\n#directory .ico,#rotate .ico{color:var(--lime)}\n#rotate{display:none}\n.rail{position:relative;flex:1 1 200px;min-width:76px;height:44px;display:grid;align-items:center}\n#track{--progress:0%;appearance:none;margin:0;width:100%;min-width:0;height:44px;background:linear-gradient(to right,var(--lime) 0 var(--progress),#eee9ff50 var(--progress) 100%) center/100% 2px no-repeat;touch-action:none;border:0}\n#track::-webkit-slider-thumb{appearance:none;background:var(--lime);width:13px;height:13px;border-radius:50%;box-shadow:0 0 0 5px #46199a44}\n#track::-moz-range-thumb{border:0;background:var(--lime);width:13px;height:13px;border-radius:50%}\n#seek{position:absolute;bottom:calc(50% + 13px);transform:translateX(-50%);background:#1b0d43e8;color:white;padding:4px 8px;border-radius:4px;font:800 18px/1.2 Narrow;pointer-events:none}\n@media (hover:hover) and (pointer:fine){\n #tabs a:hover,button:not(:disabled):hover{color:var(--lime)}\n .turn:not(:disabled):hover .pulse{filter:drop-shadow(0 0 3px #cfff7e88) drop-shadow(0 0 8px #a5ee125e)}\n .turn:not(:disabled):hover .hint{color:var(--lime)}\n .thumb:hover{outline:2px solid var(--lime);outline-offset:2px}\n #volumes button:hover{color:var(--lime)}\n}\n/* Contents and enlarged detail are summoned only when needed. */\ndialog{position:fixed;margin:auto;color:var(--white);background:var(--panel);padding:0;border:0;max-width:100%;max-height:100%;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--lime) var(--ink)}\ndialog::backdrop{background:rgba(10,4,32,.68)}\n.modalhead{height:clamp(56px,8vh,88px);display:flex;align-items:center;justify-content:space-between;gap:18px;position:sticky;top:0;z-index:2;padding:0 clamp(21px,2.4vw,40px);background:inherit;border-bottom:1px solid var(--line)}\n.modalhead h2{font:800 clamp(22px,1.8vw,32px)/1.16 var(--display)}\n.modalhead h2 span{font:500 14px/1 var(--font);color:var(--quiet);margin-left:16px}\n.close{margin-right:-7px}.close .ico{width:24px;height:24px}\n#brands{width:min(94vw,120vh,1370px);max-height:96dvh}\n#volumes{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,32px);padding:clamp(20px,2.4vw,40px)}\n#volumes button{display:grid;text-align:left;gap:10px;min-width:0}\n#volumes img{width:100%;aspect-ratio:1.414;object-fit:contain;background:#fff}\n#volumes button[aria-current=true] img{outline:2px solid var(--lime);outline-offset:3px}\n#volumes .brandcap{display:flex;align-items:center;justify-content:space-between;gap:5px;font:750 clamp(16px,1.36vw,24px)/1.25 var(--display)}\n#volumes small{font:500 clamp(12px,1vw,17px)/1 var(--font);color:var(--quiet)}\n#shelf{margin:0 0 0 auto;width:min(740px,95vw);height:100dvh;overflow-y:auto}\n#shelf[open]{animation:shelf .23s var(--ease)}\n@keyframes shelf{from{transform:translateX(32px);opacity:.7}to{transform:translateX(0);opacity:1}}\n#chapters{padding:0 clamp(18px,2.35vw,40px) max(38px,env(safe-area-inset-bottom))}\n.chapter{padding:24px 0}\n.chapter+.chapter{border-top:1px solid var(--line)}\n.chapter h3{font:680 16px/1.4 var(--font);display:flex;align-items:center;justify-content:space-between;gap:17px;margin-bottom:14px}\n.chapter small{font:500 13px var(--font);font-variant-numeric:tabular-nums;color:var(--quiet)}\n.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}\n.thumb{position:relative;aspect-ratio:var(--thumb);width:100%;display:block;background:#f4f1ec;min-width:0}\n.thumb img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}\n.thumb[aria-current=true]{outline:3px solid var(--lime);outline-offset:2px}\n#zoom{width:100vw;height:100dvh;overflow:hidden;background:#100924}\n#zoom .modalhead{height:56px}#zoom .close{margin-right:0}\n#zoomName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:15px}\n.zoom-tools{gap:6px}\n.zoom-tools button:disabled{opacity:.36}\n#pan{width:100%;height:calc(100% - 56px);overflow:auto;display:grid;align-items:safe center;justify-items:safe center;overscroll-behavior:contain;cursor:grab}\n#pan:focus-visible{outline-offset:-3px}#pan.moving{cursor:grabbing}#pan img{max-width:none}\n#album{container:room / size}\n@media (max-width:980px){:host{--gutter:76px;--circle:48px;--desk:22px;--paper-space:10px}}\n@media (max-width:980px) and (orientation:portrait),(max-aspect-ratio:1/1) and (max-width:1180px){\n :host{--top:114px;--bot:96px;--desk:clamp(16px,5vw,38px);--circle:58px}\n}\n@media (max-width:480px) and (orientation:portrait){\n :host{--top:104px;--bot:96px;--desk:4.55vw;--circle:54px}\n #volumes{gap:16px 13px;padding:18px 14px 22px}\n #volumes .brandcap{font-size:15px}#volumes small{font-size:12px}\n .grid{grid-template-columns:repeat(2,minmax(0,1fr))}\n}\n@container room (max-width:1180px) and (orientation:portrait){\n .bar{grid-template-columns:1fr auto;grid-template-rows:55% 45%}\n #tabs{grid-column:1/-1;grid-row:2;gap:5px;align-items:center}\n #tabs a{font-size:clamp(14px,3.9cqw,20px);min-height:44px}\n #tools{gap:3px}\n #tools button{gap:6px}\n #chooser{margin:0}\n .wuyouxi{width:clamp(94px,26cqw,140px)}\n #stage{--side:clamp(11px,2.65cqw,22px)}\n #desk{inset:2% var(--side) calc(var(--circle) + 45px)}\n #folio{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:44px 44px;gap:0 16px;align-content:end;padding-bottom:8px}\n .rail{grid-column:1/-1;grid-row:1;max-height:100%}\n .caption{gap:12px;grid-column:1;grid-row:2}\n #label{max-width:100%;font-size:14px}\n #count{gap:5px;font-size:14px}\n #count strong{font-size:25px}\n #rotate{display:inline-flex;grid-column:2;grid-row:2;gap:6px;font-size:14px}\n #directory{display:none}\n .turn{top:var(--row-y,82%);width:calc(var(--circle) + 16px);height:calc(var(--circle) + 33px)}\n .turn.prev{left:calc(50% - 59px)}.turn.next{left:calc(50% + 59px)}\n .turn .hint{top:calc(50% + var(--circle)*.24 + 8px);font-size:13px}\n .pile{bottom:-4px}\n}\n@container room (max-width:360px){\n #tabs a{font-size:13px}\n #chooser span{display:none}\n #count{font-size:13px}#label{font-size:13px}\n .wuyouxi{width:88px}\n}\n@media (orientation:landscape) and (max-height:640px){\n :host{--top:48px;--bot:48px;--circle:46px;--desk:clamp(13px,3vw,32px);--paper-space:5px;--gutter:78px}\n}\n#album.wide{--top:46px;--bot:46px;--gutter:64px;--desk:20px;--circle:46px;--paper-space:5px;width:100dvh;height:100vw;top:0;left:100vw;right:auto;bottom:auto;transform:rotate(90deg);transform-origin:0 0;padding:0 env(safe-area-inset-bottom) 0 env(safe-area-inset-top)}\n@container room (max-height:640px) and (orientation:landscape){\n .wuyouxi{width:88px}\n #tabs{gap:clamp(10px,2.5cqw,28px)}\n #tabs a{font-size:14px}\n #tabs a::after{bottom:5px}\n #tools{gap:2px}\n #tools button{gap:4px}\n #chooser{margin:0}\n #chooser span{display:none}\n .turn .hint{font-size:12px;top:calc(50% + var(--circle)*.24 + 7px)}\n .caption{gap:12px}#count>strong{font-size:24px}\n #directory{display:none}\n .wide #rotate{display:inline-flex}\n #label{font-size:13px;max-width:26cqw}\n #folio{gap:24px}\n}\n@container room (max-width:740px) and (orientation:landscape){\n .wuyouxi{width:76px}\n #tabs{gap:10px}\n #tabs a{font-size:13px}\n #tools{gap:0}\n #enlarge{display:none}\n}\n@container room (max-width:550px) and (orientation:landscape){\n .wuyouxi{width:62px}#tabs{gap:6px}\n #home{min-width:0}#tools{margin-right:0}#full{display:none}\n #tabs a{font-size:12px}\n .turn .hint{display:none}\n}\n@container room (max-height:640px) and (orientation:landscape){#album.wide #rotate{display:inline-flex}}\n#album.wide #rotate{display:inline-flex}\n#album.wide #directory{display:none}\n#album.focus{--top:0px;--bot:0px;--paper-space:6px;--gutter:14px}\n#album.focus .bar,#album.focus #folio{visibility:hidden}\n#album.focus .turn{opacity:0;pointer-events:none}\n#album.focus #desk{inset:5px 12px 10px}\n#album.focus #surface{cursor:zoom-out}\n#album.focus #surface[data-point=prev]{cursor:w-resize}#album.focus #surface[data-point=next]{cursor:e-resize}\n@media (prefers-reduced-motion:reduce){\n *{animation:none!important;transition:none!important;scroll-behavior:auto!important}\n}\n\n#exitFocus{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));background:#1e1048b3;border:1px solid #fff6;color:#fff;z-index:7;border-radius:50%;width:46px;height:46px}\n#exitFocus .ico{width:20px}\n#album.focus .turn{visibility:hidden}\n@media (orientation:landscape) and (max-height:640px){.modalhead{height:50px}}\n\n/* When the screen is short, reserve both side margins for the controls. */\n#album.compact:not(.focus){--top:0px;--bot:0px;--gutter:90px;--circle:46px;--desk:12px}\n#album.compact:not(.focus) #desk{inset:10px var(--wing,104px) 14px}\n.compact .bar,.compact #folio{display:contents}\n.compact #tabs,.compact #label,.compact .divider,.compact .rail,.compact #directory,.compact #enlarge{display:none}\n.compact #home,.compact #tools,.compact .caption,.compact #rotate,.compact #full,.compact #chooser{position:absolute;z-index:5;margin:0}\n.compact #home,.compact #chooser{top:max(7px,3.6cqh)}\n.compact #home,.compact .caption{left:var(--arrow-left,9%);transform:translateX(-50%)}\n.compact #home .wuyouxi{width:clamp(55px,calc(var(--wing,100px) - 24px),96px)}\n.compact #tools{display:contents}\n.compact #rotate,.compact #full,.compact #chooser{left:calc(100% - var(--arrow-left,9%));transform:translateX(-50%)}\n.compact #rotate,.compact #full,.compact .caption{bottom:max(5px,3cqh);height:44px}\n.compact #chooser{display:flex;font-size:14px;gap:6px;white-space:nowrap}\n.compact #chooser span{display:inline}\n.compact #full{display:flex}\n.compact.wide #full{display:none}\n.compact #rotate{gap:4px;font-size:13px}\n.compact #rotate .ico{width:19px}\n.compact #rotate span{white-space:nowrap}\n.compact #count{gap:4px;font-size:13px}\n.compact #count strong{font-size:23px}\n.compact.focus .caption,.compact.focus #chooser,.compact.focus #full,.compact.focus #rotate,.compact.focus #home{display:none}\n@container room (max-width:650px) and (orientation:landscape){\n .compact #rotate .ico{display:none}\n .compact #chooser .ico{width:15px}\n}\n@container room (max-width:560px) and (orientation:landscape){.compact #chooser span{display:none}}\n\n@container room (max-width:1180px) and (orientation:portrait){\n .tallRead #folio{position:static}\n .tallRead .caption{position:absolute;grid-area:auto;top:var(--cap-y);transform:translateY(-100%);left:var(--desk);right:var(--desk);justify-content:space-between;flex-direction:row-reverse;align-items:baseline;gap:12px}\n .tallRead #label{font:780 clamp(19px,5.4cqw,34px)/1.28 var(--display);letter-spacing:-.03em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-wrap:pretty}\n .tallRead #count strong{font-size:clamp(25px,6.9cqw,38px)}\n .tallRead .divider{display:none}\n .tallRead #directory{display:inline-flex;justify-self:start;grid-row:2;grid-column:1;gap:7px}\n .tallRead #rotate{justify-self:end}\n .tallRead #desk{top:48px}\n}\n.compact #chooser,#tools button{white-space:nowrap;flex-shrink:0}\n@container room (max-width:645px) and (orientation:landscape){\n .compact #chooser span{display:none}\n .compact #chooser .ico{width:20px}\n}\n@container room (orientation:landscape) and (min-height:641px) and (min-width:981px){\n .caption{flex:0 1 clamp(290px,24cqw,580px)}\n}\n\n.gate{display:flex;align-items:center;gap:clamp(14px,1.8vw,30px)}\n#leave{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:700 clamp(13px,1vw,18px)/1.2 var(--font);min-height:44px;min-width:44px;white-space:nowrap}\n#leave .ico{color:var(--lime)}\n#leave:hover,#leave:focus-visible{color:var(--lime)}\n#home .wuyouxi{display:block}\n.swap{display:none;justify-content:flex-end;padding:0 4vw;color:var(--lime);font-weight:bold}\n.swap button{font-size:14px}\n@media(max-width:1100px){.gate #home{display:none}}\n@media(max-width:650px){.swap{display:flex}}\n.compact .gate{display:contents}\n.compact .gate #home{display:none}\n.compact #leave{position:absolute;z-index:5;left:var(--arrow-left,9%);transform:translateX(-50%);top:max(7px,3.6cqh);font-size:13px;gap:4px}\n.compact.focus #leave{display:none}\n@container room (max-width:719px){.compact #leave span{display:none}.compact #leave .ico{width:25px;height:25px}}\n@media(orientation:landscape) and (max-height:625px){.swap{display:flex}}\n\n.retry{position:absolute;inset:0;margin:auto;z-index:4;width:max-content;height:48px;font-weight:650;color:var(--lime)}\n/* Wait for the requested leaf before showing its page count or controls. */\n#album.opening :is(#folio,.turn,#tools,#home,#tabs){visibility:hidden}\n.first-load:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;padding:0 14px;text-align:center;color:var(--quiet);font:600 clamp(15px,1.2vw,20px)/1.45 var(--font);letter-spacing:.015em;pointer-events:none}\n#volumes img,.thumb img{background-size:contain;background-repeat:no-repeat;background-position:center}\n";
+const albumMarkup="<div id=\"album\" aria-label=\"品牌 VI 画册\">\n  <header class=\"bar\">\n    <div class=\"gate\"><a id=\"leave\" href=\"#archive\" title=\"返回作品目录\" aria-label=\"返回作品目录\"><svg class=\"ico\" viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" aria-hidden=\"true\"><path stroke=\"currentColor\" stroke-width=\"1.8\" d=\"M22 12H2m7-7-7 7 7 7\"/></svg><span>作品目录</span></a><button id=\"home\" type=\"button\" aria-label=\"打开品牌目录\" title=\"品牌目录\"></button></div>\n    <nav id=\"tabs\" aria-label=\"切换品牌\"></nav>\n    <div id=\"tools\">\n      <button id=\"chooser\" title=\"按章节选图\" aria-label=\"按章节选图\" aria-haspopup=\"dialog\" aria-controls=\"shelf\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-grid\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z\"/></svg><span>选图</span></button>\n      <button id=\"enlarge\" aria-label=\"放大查看\" title=\"放大查看\" aria-haspopup=\"dialog\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-zoom\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-12 0h9m-4.5-4.5v9M16 16l5 5\"/></svg></button>\n      <button id=\"full\" aria-label=\"全屏\" title=\"全屏\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-full\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 3H3V8M16 3H21V8M8 21H3V16M16 21H21V16\"/></svg><svg viewBox=\"0 0 24 24\" class=\"ico ico-restore\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8H8V3M21 8H16V3M3 16H8V21M21 16H16V21\"/></svg></button>\n    </div>\n  </header>\n  <section id=\"stage\" aria-label=\"翻页阅读\" aria-roledescription=\"画册\">\n    <div id=\"desk\">\n      <div id=\"book\">\n        <div class=\"board\" aria-hidden=\"true\"></div>\n        <div class=\"pile\" aria-hidden=\"true\"></div>\n        <div class=\"openbook\">\n          <div id=\"under\" aria-hidden=\"true\"></div>\n          <div id=\"onpaper\"></div>\n        </div>\n        <canvas id=\"curl\" hidden aria-hidden=\"true\"></canvas>\n        <div id=\"backup\" hidden aria-hidden=\"true\"><div class=\"cast\"></div><div class=\"loose\"></div></div>\n        <div id=\"surface\" role=\"group\" aria-label=\"拖动书角翻页，点画面中央放大\"></div>\n      </div>\n    </div>\n    <button type=\"button\" class=\"turn prev\" id=\"prev\" aria-label=\"上一页\" title=\"上一页\" disabled><span class=\"signal\" aria-hidden=\"true\"><svg viewBox=\"0 0 70 24\" class=\"pulse\" fill=\"currentColor\"><path d=\"M0 0h10l12 12-12 12H0l12-12z\"/><path d=\"M16 0h10l12 12-12 12H16l12-12z\"/><path d=\"M32 0h10l12 12-12 12H32l12-12z\"/><path d=\"M48 0h10l12 12-12 12H48l12-12z\"/></svg></span><span class=\"hint\">上一页</span></button>\n    <button type=\"button\" class=\"turn next\" id=\"next\" aria-label=\"下一页\" title=\"下一页\"><span class=\"signal\" aria-hidden=\"true\"><svg viewBox=\"0 0 70 24\" class=\"pulse\" fill=\"currentColor\"><path d=\"M0 0h10l12 12-12 12H0l12-12z\"/><path d=\"M16 0h10l12 12-12 12H16l12-12z\"/><path d=\"M32 0h10l12 12-12 12H32l12-12z\"/><path d=\"M48 0h10l12 12-12 12H48l12-12z\"/></svg></span><span class=\"hint\">下一页</span></button>\n  </section>\n  <footer id=\"folio\">\n    <div class=\"caption\"><span id=\"count\"><strong>01</strong><span>/</span><b>15</b></span><span class=\"divider\"></span><span id=\"label\">品牌标志</span></div>\n    <div class=\"rail\"><input type=\"range\" id=\"track\" step=\"1\" min=\"1\" max=\"15\" value=\"1\" aria-label=\"跳至指定页面\"><output id=\"seek\" for=\"track\" hidden></output></div>\n    <button id=\"rotate\" type=\"button\" aria-label=\"横屏看大图\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-turn\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M1.5 9a10.5 10.5 0 0 1 6-7M3 1l4.5 1L6 6m16.5 9a10.5 10.5 0 0 1-6 7M21 23l-4.5-1 1.5-4M3 12l9-9 9 9-9 9Z\"/></svg><span>横屏看</span></button>\n    <button id=\"directory\" type=\"button\" aria-haspopup=\"dialog\" aria-controls=\"brands\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-stack\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 6h8v12H2zM14 6h8v12h-8zM12 5v14\"/></svg><span>品牌目录</span></button>\n  </footer>\n  <button type=\"button\" id=\"exitFocus\" aria-label=\"退出全屏\" title=\"退出全屏\" hidden><svg viewBox=\"0 0 24 24\" class=\"ico ico-restore\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8H8V3M21 8H16V3M3 16H8V21M21 16H16V21\"/></svg></button>\n  <span role=\"status\" aria-live=\"polite\" class=\"sr\" id=\"announce\"></span>\n</div>\n<dialog id=\"brands\" aria-labelledby=\"brandsTitle\"><div class=\"modalhead\"><h2 id=\"brandsTitle\">品牌目录</h2><button class=\"close\" aria-label=\"关闭目录\" autofocus><svg viewBox=\"0 0 24 24\" class=\"ico ico-close\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M5 19 19 5\"/></svg></button></div><div id=\"volumes\"></div></dialog>\n<dialog id=\"shelf\" aria-labelledby=\"shelfTitle\"><div class=\"modalhead\"><h2 id=\"shelfTitle\">选图</h2><button class=\"close\" aria-label=\"关闭选图\" autofocus><svg viewBox=\"0 0 24 24\" class=\"ico ico-close\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M5 19 19 5\"/></svg></button></div><div class=\"swap\"><button id=\"swap\" type=\"button\">切换品牌 <svg viewBox=\"0 0 24 24\" class=\"ico ico-stack\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 6h8v12H2zM14 6h8v12h-8zM12 5v14\"/></svg></button></div><div id=\"chapters\"></div></dialog>\n<dialog id=\"zoom\" aria-label=\"放大查看\"><div class=\"modalhead\"><span id=\"zoomName\"></span><div class=\"zoom-tools\"><button type=\"button\" aria-label=\"缩小\" id=\"less\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-minus\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16\"/></svg></button><button type=\"button\" aria-label=\"放大\" id=\"more\"><svg viewBox=\"0 0 24 24\" class=\"ico ico-plus\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16M12 4v16\"/></svg></button><button type=\"button\" class=\"close\" aria-label=\"退出放大\" autofocus><svg viewBox=\"0 0 24 24\" class=\"ico ico-close\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M5 19 19 5\"/></svg></button></div></div><div id=\"pan\" tabindex=\"0\"><img alt=\"\" draggable=\"false\"></div></dialog>",albumStyle=":host{--lime:#a0e807;--purple:#3b1b8b;--ink:#1e1047;--panel:#241151;--paper:#f7f5f0;--white:#fcfaff;--quiet:#d4c9f4;--line:rgba(210,194,255,.24);--font:'PingFang SC','Microsoft YaHei',system-ui,sans-serif;--display:Headline,var(--font);--d:1;--desk:clamp(20px,3.3vw,94px);--top:clamp(54px,6.95dvh,80px);--bot:clamp(54px,6.65dvh,76px);--circle:clamp(54px,min(5vw,8dvh),88px);--gutter:calc(var(--circle) + clamp(29px,4.4vw,136px));--paper-space:clamp(8px,1.3dvh,17px);--ease:cubic-bezier(.2,.68,.24,1);font-family:var(--font);color:var(--white);background:#211047;color-scheme:dark;-webkit-text-size-adjust:100%;scrollbar-color:var(--lime) var(--ink);scrollbar-width:thin}\n*{box-sizing:border-box}\nh1,h2,h3,p,button{margin:0}\n:host{display:block;position:fixed;inset:0;height:100%;width:100%;overflow:hidden;z-index:2147480;text-align:left;line-height:normal;letter-spacing:normal;font-weight:400;font-size:16px}\n:host{background:radial-gradient(ellipse 84% 110% at 49% 29%,#5325b9 0%,#391a87 54%,#21104e 100%);isolation:isolate}\na,button,input{color:inherit;text-decoration:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}\nbutton{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;gap:10px;background:transparent;border:0;padding:0;font-weight:650;transition:color .22s var(--ease)}\na:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--lime);outline-offset:2px}\nbutton:disabled{cursor:default}\n[hidden]{display:none!important}\nsvg,img{display:block;pointer-events:none}\nimg{-webkit-user-drag:none;user-select:none}\n.ico{width:1.32em;height:1.32em;flex-shrink:0}\n.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}\n#album{position:absolute;inset:0;display:grid;grid-template-rows:var(--top) minmax(0,1fr) var(--bot);width:100%;height:100%;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none;overflow:hidden}\n.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 var(--desk);z-index:3;position:relative}\n#home{justify-self:start}\n.wuyouxi{width:clamp(103px,min(8.5vw,16dvh),167px);height:auto}\n#tabs{display:flex;gap:clamp(19px,3.3vw,84px);height:100%;align-items:center;justify-content:space-between}\n#tabs a{position:relative;display:grid;place-items:center;font:730 clamp(15px,1.14vw,22px)/1 var(--display);min-width:44px;min-height:44px;white-space:nowrap;letter-spacing:-.025em;color:#e2dafa;transition:color .18s}\n#tabs a::after{content:'';height:2px;position:absolute;bottom:4px;left:1px;right:1px;transform:scaleX(0);transition:transform .2s var(--ease);background:currentColor}\n#tabs a[aria-current=true]{color:var(--lime)}\n#tabs a[aria-current=true]::after{transform:scaleX(1)}\n#tools,.zoom-tools{display:flex;align-items:center;justify-self:end;gap:clamp(4px,.65vw,18px);margin-right:-8px}\n#tools button,.zoom-tools button{font-size:clamp(14px,.92vw,20px)}\n#tools .ico,.zoom-tools .ico{width:clamp(20px,1.33vw,30px);height:auto}\n#chooser{margin-right:clamp(0px,.78vw,15px)}\n#chooser .ico{color:var(--lime);width:1.15em}\n#full .ico-restore,.big #full .ico-full{display:none}\n.big #full .ico-restore{display:block}\n/* One complete design spans the open book. */\n#stage{position:relative;grid-row:2;grid-column:1;min-height:0;margin:0;min-width:0}\n#desk{position:absolute;inset:var(--paper-space) var(--gutter) calc(var(--paper-space) + 5px);display:grid;place-items:center}\n#book{position:relative;--depth:6px;--right:6px;--left:3px;isolation:isolate;min-width:1px;min-height:1px;visibility:hidden}\n#book.ready{visibility:visible}\n.board{position:absolute;inset:-3px calc(-3px - var(--right)) -8px calc(-3px - var(--left));border-radius:4px 5px 6px 6px;background:linear-gradient(to right,#110d1f,#413057 1px,#191626 5px,#17131f 99.8%,#4d3d52);box-shadow:0 1px 1px #bbb2dc42 inset,0 2px 2px #08061770,0 6px 14px #1009297a,0 20px 36px -10px #10052e8c,0 35px 100px -12px #12062c6b;pointer-events:none}\n.pile{position:absolute;top:1px;bottom:-5px;left:0;right:calc(0px - var(--right));border-radius:0 2px 3px 1px;background:repeating-linear-gradient(to bottom,#f3eee8 0px,#c4bcb7 1px,#978d88 1.6px,#f8f6ef 2.5px);box-shadow:0 1px 2px #080717ca}\n.pile:before{content:\"\";display:block;position:absolute;inset:0 0 3px;background:repeating-linear-gradient(90deg,#f7f4ea,#bdb9b1 1px,#948e85 1.3px,#f2eee9 2px)}\n.openbook,#under,#onpaper,#surface{position:absolute;inset:0}\n.openbook{background:white;isolation:isolate;box-shadow:0 1px 2px #0a082c61}\n#onpaper,#under{background:white}\n.openbook img{display:block;width:100%;height:100%;object-fit:contain}\n#surface{z-index:3;cursor:zoom-in;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}\n#surface[data-point=prev]{cursor:w-resize}#surface[data-point=next]{cursor:e-resize}\n#surface.dragging{cursor:grabbing}\n#book canvas{position:absolute;pointer-events:none;inset:-20% -12.5%;width:125%;height:140%;z-index:2}\n#backup,#backup .loose,#backup .cast{position:absolute;inset:0;pointer-events:none}\n#backup{z-index:2}\n#backup .loose{background:white;isolation:isolate;transform-origin:left top;will-change:transform}\n#backup .loose:after{content:\"\";position:absolute;inset:0;background:linear-gradient(99deg,transparent,rgba(255,255,255,var(--gloss)) 31%,rgba(25,13,39,var(--dim)))}\n#backup img{display:block;width:100%;height:100%;object-fit:contain}\n#book.busy{cursor:wait}\n.turn{position:absolute;z-index:4;top:50%;transform:translate(-50%,-50%);width:calc(var(--circle) + 16px);height:calc(var(--circle) + 60px);display:grid;place-items:center;transition:opacity .25s}\n.turn.prev{left:var(--arrow-left,7%)}.turn.next{left:calc(100% - var(--arrow-left,7%))}\n.signal{width:var(--circle);color:var(--lime);display:block;pointer-events:none}\n.prev .signal{transform:scaleX(-1)}\n.pulse{width:100%;height:auto;display:block;overflow:visible;filter:drop-shadow(0 0 2px #b4ff325c) drop-shadow(0 0 6px #a5ee122e);transition:filter .22s ease}\n.pulse path:nth-child(1){--offset:-.84s;opacity:.26}\n.pulse path:nth-child(2){--offset:-.62s;opacity:.5}\n.pulse path:nth-child(3){--offset:-.40s;opacity:.74}\n.pulse path:nth-child(4){--offset:-.18s;opacity:1}\n.turn:not(:disabled) .pulse path{animation:arrowBreath 1.68s linear var(--offset) infinite}\n@keyframes arrowBreath{\n 0%,100%{opacity:.15}\n 5%{opacity:.35}\n 11%{opacity:.87}\n 15%{opacity:1}\n 20%{opacity:.95}\n 28%{opacity:.73}\n 41%{opacity:.46}\n 54%{opacity:.25}\n 66%,91%{opacity:.15}\n}\n.turn .hint{position:absolute;top:calc(50% + var(--circle)*.24 + 11px);color:#f2edff;font:600 clamp(13px,.94vw,18px)/1.1 var(--font);letter-spacing:.04em;white-space:nowrap}\n.turn:disabled{opacity:.29}.turn:disabled .signal{color:#e1d6ff}.turn:disabled .pulse{filter:none}\n.turn:disabled .hint{visibility:hidden}\n.turn.engaged .signal,.turn:active:not(:disabled) .signal{color:#d3ff6d}\n.turn:focus-visible{outline-offset:-2px;border-radius:8px}\n#folio{display:flex;align-items:center;justify-content:space-between;gap:clamp(23px,3.1vw,73px);padding:0 var(--desk);z-index:3;position:relative}\n.caption,#count{display:flex;align-items:center;white-space:nowrap}\n.caption{min-width:0;gap:clamp(15px,1.6vw,32px);flex-shrink:1}\n#count{gap:8px;line-height:1;font-weight:650;font-size:clamp(14px,1vw,20px);font-variant-numeric:tabular-nums}\n#count>strong{font:800 clamp(28px,2.12vw,45px)/1 Narrow,var(--font);color:var(--lime)}\n#count span{opacity:.66}.divider{width:1px;height:17px;background:var(--line);flex:none}\n#label{font-size:clamp(14px,1vw,20px);font-weight:580;overflow:hidden;text-overflow:ellipsis;max-width:33vw;letter-spacing:.008em}\n#directory,#rotate{white-space:nowrap;flex-shrink:0;font-size:clamp(14px,1vw,20px)}\n#directory .ico,#rotate .ico{color:var(--lime)}\n#rotate{display:none}\n.rail{position:relative;flex:1 1 200px;min-width:76px;height:44px;display:grid;align-items:center}\n#track{--progress:0%;appearance:none;margin:0;width:100%;min-width:0;height:44px;background:linear-gradient(to right,var(--lime) 0 var(--progress),#eee9ff50 var(--progress) 100%) center/100% 2px no-repeat;touch-action:none;border:0}\n#track::-webkit-slider-thumb{appearance:none;background:var(--lime);width:13px;height:13px;border-radius:50%;box-shadow:0 0 0 5px #46199a44}\n#track::-moz-range-thumb{border:0;background:var(--lime);width:13px;height:13px;border-radius:50%}\n#seek{position:absolute;bottom:calc(50% + 13px);transform:translateX(-50%);background:#1b0d43e8;color:white;padding:4px 8px;border-radius:4px;font:800 18px/1.2 Narrow;pointer-events:none}\n@media (hover:hover) and (pointer:fine){\n #tabs a:hover,button:not(:disabled):hover{color:var(--lime)}\n .turn:not(:disabled):hover .pulse{filter:drop-shadow(0 0 3px #cfff7e88) drop-shadow(0 0 8px #a5ee125e)}\n .turn:not(:disabled):hover .hint{color:var(--lime)}\n .thumb:hover{outline:2px solid var(--lime);outline-offset:2px}\n #volumes button:hover{color:var(--lime)}\n}\n/* Contents and enlarged detail are summoned only when needed. */\ndialog{position:fixed;margin:auto;color:var(--white);background:var(--panel);padding:0;border:0;max-width:100%;max-height:100%;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--lime) var(--ink)}\ndialog::backdrop{background:rgba(10,4,32,.68)}\n.modalhead{height:clamp(56px,8vh,88px);display:flex;align-items:center;justify-content:space-between;gap:18px;position:sticky;top:0;z-index:2;padding:0 clamp(21px,2.4vw,40px);background:inherit;border-bottom:1px solid var(--line)}\n.modalhead h2{font:800 clamp(22px,1.8vw,32px)/1.16 var(--display)}\n.modalhead h2 span{font:500 14px/1 var(--font);color:var(--quiet);margin-left:16px}\n.close{margin-right:-7px}.close .ico{width:24px;height:24px}\n#brands{width:min(94vw,120vh,1370px);max-height:96dvh}\n#volumes{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,32px);padding:clamp(20px,2.4vw,40px)}\n#volumes button{display:grid;text-align:left;gap:10px;min-width:0}\n#volumes img{width:100%;aspect-ratio:1.414;object-fit:contain;background:#fff}\n#volumes button[aria-current=true] img{outline:2px solid var(--lime);outline-offset:3px}\n#volumes .brandcap{display:flex;align-items:center;justify-content:space-between;gap:5px;font:750 clamp(16px,1.36vw,24px)/1.25 var(--display)}\n#volumes small{font:500 clamp(12px,1vw,17px)/1 var(--font);color:var(--quiet)}\n#shelf{margin:0 0 0 auto;width:min(740px,95vw);height:100dvh;overflow-y:auto}\n#shelf[open]{animation:shelf .23s var(--ease)}\n@keyframes shelf{from{transform:translateX(32px);opacity:.7}to{transform:translateX(0);opacity:1}}\n#chapters{padding:0 clamp(18px,2.35vw,40px) max(38px,env(safe-area-inset-bottom))}\n.chapter{padding:24px 0}\n.chapter+.chapter{border-top:1px solid var(--line)}\n.chapter h3{font:680 16px/1.4 var(--font);display:flex;align-items:center;justify-content:space-between;gap:17px;margin-bottom:14px}\n.chapter small{font:500 13px var(--font);font-variant-numeric:tabular-nums;color:var(--quiet)}\n.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}\n.thumb{position:relative;aspect-ratio:var(--thumb);width:100%;display:block;background:#f4f1ec;min-width:0}\n.thumb img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}\n.thumb[aria-current=true]{outline:3px solid var(--lime);outline-offset:2px}\n#zoom{width:100vw;height:100dvh;overflow:hidden;background:#100924}\n#zoom .modalhead{height:56px}#zoom .close{margin-right:0}\n#zoomName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:15px}\n.zoom-tools{gap:6px}\n.zoom-tools button:disabled{opacity:.36}\n#pan{width:100%;height:calc(100% - 56px);overflow:auto;display:grid;align-items:safe center;justify-items:safe center;overscroll-behavior:contain;cursor:grab}\n#pan:focus-visible{outline-offset:-3px}#pan.moving{cursor:grabbing}#pan img{max-width:none}\n#album{container:room / size}\n@media (max-width:980px){:host{--gutter:76px;--circle:48px;--desk:22px;--paper-space:10px}}\n@media (max-width:980px) and (orientation:portrait),(max-aspect-ratio:1/1) and (max-width:1180px){\n :host{--top:114px;--bot:96px;--desk:clamp(16px,5vw,38px);--circle:58px}\n}\n@media (max-width:480px) and (orientation:portrait){\n :host{--top:104px;--bot:96px;--desk:4.55vw;--circle:54px}\n #volumes{gap:16px 13px;padding:18px 14px 22px}\n #volumes .brandcap{font-size:15px}#volumes small{font-size:12px}\n .grid{grid-template-columns:repeat(2,minmax(0,1fr))}\n}\n@container room (max-width:1180px) and (orientation:portrait){\n .bar{grid-template-columns:1fr auto;grid-template-rows:55% 45%}\n #tabs{grid-column:1/-1;grid-row:2;gap:5px;align-items:center}\n #tabs a{font-size:clamp(14px,3.9cqw,20px);min-height:44px}\n #tools{gap:3px}\n #tools button{gap:6px}\n #chooser{margin:0}\n .wuyouxi{width:clamp(94px,26cqw,140px)}\n #stage{--side:clamp(11px,2.65cqw,22px)}\n #desk{inset:2% var(--side) calc(var(--circle) + 45px)}\n #folio{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:44px 44px;gap:0 16px;align-content:end;padding-bottom:8px}\n .rail{grid-column:1/-1;grid-row:1;max-height:100%}\n .caption{gap:12px;grid-column:1;grid-row:2}\n #label{max-width:100%;font-size:14px}\n #count{gap:5px;font-size:14px}\n #count strong{font-size:25px}\n #rotate{display:inline-flex;grid-column:2;grid-row:2;gap:6px;font-size:14px}\n #directory{display:none}\n .turn{top:var(--row-y,82%);width:calc(var(--circle) + 16px);height:calc(var(--circle) + 33px)}\n .turn.prev{left:calc(50% - 59px)}.turn.next{left:calc(50% + 59px)}\n .turn .hint{top:calc(50% + var(--circle)*.24 + 8px);font-size:13px}\n .pile{bottom:-4px}\n}\n@container room (max-width:360px){\n #tabs a{font-size:13px}\n #chooser span{display:none}\n #count{font-size:13px}#label{font-size:13px}\n .wuyouxi{width:88px}\n}\n@media (orientation:landscape) and (max-height:640px){\n :host{--top:48px;--bot:48px;--circle:46px;--desk:clamp(13px,3vw,32px);--paper-space:5px;--gutter:78px}\n}\n#album.wide{--top:46px;--bot:46px;--gutter:64px;--desk:20px;--circle:46px;--paper-space:5px;width:100dvh;height:100vw;top:0;left:100vw;right:auto;bottom:auto;transform:rotate(90deg);transform-origin:0 0;padding:0 env(safe-area-inset-bottom) 0 env(safe-area-inset-top)}\n@container room (max-height:640px) and (orientation:landscape){\n .wuyouxi{width:88px}\n #tabs{gap:clamp(10px,2.5cqw,28px)}\n #tabs a{font-size:14px}\n #tabs a::after{bottom:5px}\n #tools{gap:2px}\n #tools button{gap:4px}\n #chooser{margin:0}\n #chooser span{display:none}\n .turn .hint{font-size:12px;top:calc(50% + var(--circle)*.24 + 7px)}\n .caption{gap:12px}#count>strong{font-size:24px}\n #directory{display:none}\n .wide #rotate{display:inline-flex}\n #label{font-size:13px;max-width:26cqw}\n #folio{gap:24px}\n}\n@container room (max-width:740px) and (orientation:landscape){\n .wuyouxi{width:76px}\n #tabs{gap:10px}\n #tabs a{font-size:13px}\n #tools{gap:0}\n #enlarge{display:none}\n}\n@container room (max-width:550px) and (orientation:landscape){\n .wuyouxi{width:62px}#tabs{gap:6px}\n #home{min-width:0}#tools{margin-right:0}#full{display:none}\n #tabs a{font-size:12px}\n .turn .hint{display:none}\n}\n@container room (max-height:640px) and (orientation:landscape){#album.wide #rotate{display:inline-flex}}\n#album.wide #rotate{display:inline-flex}\n#album.wide #directory{display:none}\n#album.focus{--top:0px;--bot:0px;--paper-space:6px;--gutter:14px}\n#album.focus .bar,#album.focus #folio{visibility:hidden}\n#album.focus .turn{opacity:0;pointer-events:none}\n#album.focus #desk{inset:5px 12px 10px}\n#album.focus #surface{cursor:zoom-out}\n#album.focus #surface[data-point=prev]{cursor:w-resize}#album.focus #surface[data-point=next]{cursor:e-resize}\n@media (prefers-reduced-motion:reduce){\n *{animation:none!important;transition:none!important;scroll-behavior:auto!important}\n}\n\n#exitFocus{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));background:#1e1048b3;border:1px solid #fff6;color:#fff;z-index:7;border-radius:50%;width:46px;height:46px}\n#exitFocus .ico{width:20px}\n#album.focus .turn{visibility:hidden}\n@media (orientation:landscape) and (max-height:640px){.modalhead{height:50px}}\n\n/* When the screen is short, reserve both side margins for the controls. */\n#album.compact:not(.focus){--top:0px;--bot:0px;--gutter:90px;--circle:46px;--desk:12px}\n#album.compact:not(.focus) #desk{inset:10px var(--wing,104px) 14px}\n.compact .bar,.compact #folio{display:contents}\n.compact #tabs,.compact #label,.compact .divider,.compact .rail,.compact #directory,.compact #enlarge{display:none}\n.compact #home,.compact #tools,.compact .caption,.compact #rotate,.compact #full,.compact #chooser{position:absolute;z-index:5;margin:0}\n.compact #home,.compact #chooser{top:max(7px,3.6cqh)}\n.compact #home,.compact .caption{left:var(--arrow-left,9%);transform:translateX(-50%)}\n.compact #home .wuyouxi{width:clamp(55px,calc(var(--wing,100px) - 24px),96px)}\n.compact #tools{display:contents}\n.compact #rotate,.compact #full,.compact #chooser{left:calc(100% - var(--arrow-left,9%));transform:translateX(-50%)}\n.compact #rotate,.compact #full,.compact .caption{bottom:max(5px,3cqh);height:44px}\n.compact #chooser{display:flex;font-size:14px;gap:6px;white-space:nowrap}\n.compact #chooser span{display:inline}\n.compact #full{display:flex}\n.compact.wide #full{display:none}\n.compact #rotate{gap:4px;font-size:13px}\n.compact #rotate .ico{width:19px}\n.compact #rotate span{white-space:nowrap}\n.compact #count{gap:4px;font-size:13px}\n.compact #count strong{font-size:23px}\n.compact.focus .caption,.compact.focus #chooser,.compact.focus #full,.compact.focus #rotate,.compact.focus #home{display:none}\n@container room (max-width:650px) and (orientation:landscape){\n .compact #rotate .ico{display:none}\n .compact #chooser .ico{width:15px}\n}\n@container room (max-width:560px) and (orientation:landscape){.compact #chooser span{display:none}}\n\n@container room (max-width:1180px) and (orientation:portrait){\n .tallRead #folio{position:static}\n .tallRead .caption{position:absolute;grid-area:auto;top:var(--cap-y);transform:translateY(-100%);left:var(--desk);right:var(--desk);justify-content:space-between;flex-direction:row-reverse;align-items:baseline;gap:12px}\n .tallRead #label{font:780 clamp(19px,5.4cqw,34px)/1.28 var(--display);letter-spacing:-.03em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-wrap:pretty}\n .tallRead #count strong{font-size:clamp(25px,6.9cqw,38px)}\n .tallRead .divider{display:none}\n .tallRead #directory{display:inline-flex;justify-self:start;grid-row:2;grid-column:1;gap:7px}\n .tallRead #rotate{justify-self:end}\n .tallRead #desk{top:48px}\n}\n.compact #chooser,#tools button{white-space:nowrap;flex-shrink:0}\n@container room (max-width:645px) and (orientation:landscape){\n .compact #chooser span{display:none}\n .compact #chooser .ico{width:20px}\n}\n@container room (orientation:landscape) and (min-height:641px) and (min-width:981px){\n .caption{flex:0 1 clamp(290px,24cqw,580px)}\n}\n\n.gate{display:flex;align-items:center;gap:clamp(14px,1.8vw,30px)}\n#leave{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:700 clamp(13px,1vw,18px)/1.2 var(--font);min-height:44px;min-width:44px;white-space:nowrap}\n#leave .ico{color:var(--lime)}\n#leave:hover,#leave:focus-visible{color:var(--lime)}\n#home .wuyouxi{display:block}\n.swap{display:none;justify-content:flex-end;padding:0 4vw;color:var(--lime);font-weight:bold}\n.swap button{font-size:14px}\n@media(max-width:1100px){.gate #home{display:none}}\n@media(max-width:650px){.swap{display:flex}}\n.compact .gate{display:contents}\n.compact .gate #home{display:none}\n.compact #leave{position:absolute;z-index:5;left:var(--arrow-left,9%);transform:translateX(-50%);top:max(7px,3.6cqh);font-size:13px;gap:4px}\n.compact.focus #leave{display:none}\n@container room (max-width:719px){.compact #leave span{display:none}.compact #leave .ico{width:25px;height:25px}}\n@media(orientation:landscape) and (max-height:625px){.swap{display:flex}}\n\n.retry{position:absolute;inset:0;margin:auto;z-index:4;width:max-content;height:48px;font-weight:650;color:var(--lime)}\n/* Wait for the requested leaf before showing its page count or controls. */\n#album.opening :is(#folio,.turn,#tools,#home,#tabs){visibility:hidden}\n.first-load:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;padding:0 14px;text-align:center;color:var(--quiet);font:600 clamp(15px,1.2vw,20px)/1.45 var(--font);letter-spacing:.015em;pointer-events:none}\n#volumes img,.thumb img{background-size:contain;background-repeat:no-repeat;background-position:center}\n\n/* The category is a book in the page flow, with a single reader and no filmstrip. */\n:host([data-inline]:not([data-overlay])){\n position:relative;inset:auto;z-index:1;isolation:isolate;overflow:visible;\n background:radial-gradient(ellipse closest-side at 50% 53%,#230f5e66,transparent);\n --desk:0px;--top:clamp(60px,7.2svh,94px);--bot:clamp(62px,7.8svh,96px);\n --gutter:clamp(104px,8.1vw,220px);--paper-space:clamp(8px,1svh,15px);\n height:clamp(395px,calc(100svh - var(--head-h,170px) - 6px),1620px)\n}\n:host([data-inline]) #album:not(.wide):not(.focus){height:100%;padding:0}\n:host([data-inline]) #surface{touch-action:pan-y pinch-zoom}\n:host([data-inline]) :is(.wide,.focus) #surface{touch-action:none}\n:host([data-inline]) .bar{padding-inline:0}\n:host([data-inline]) #home{display:none}\n:host([data-inline]) #tools{margin-right:0}\n:host([data-inline]) #tabs a{font-weight:750}\n:host([data-inline]) #folio{padding-inline:clamp(2px,1.4vw,40px)}\n:host([data-inline]) #album:not(.focus):not(.compact) #desk{inset:var(--paper-space) var(--gutter) calc(var(--paper-space) + 8px)}\n:host([data-inline]) .compact:not(.focus) #home{\n display:grid;top:4px;min-width:44px;color:var(--lime);font-size:19px\n}\n:host([data-inline]) .compact #home span{display:none}\n@container room (orientation:landscape){\n :host([data-inline]) #album:not(.compact) .bar{display:flex;justify-content:space-between;gap:10px}\n :host([data-inline]) #album:not(.compact) .gate{display:none}\n :host([data-inline]) #tabs{gap:clamp(15px,3.3cqw,82px)}\n :host([data-inline]) #tabs a{font-size:clamp(14px,1.23cqw,23px)}\n :host([data-inline]) #album:not(.compact) #directory{display:inline-flex}\n}\n@media(max-width:1100px){\n :host([data-inline]:not([data-overlay])){--gutter:78px;--circle:48px}\n}\n@media(max-height:700px) and (orientation:landscape){\n :host([data-inline]:not([data-overlay])){height:max(218px,calc(100svh - var(--filter-h,70px) - 5px));--top:51px;--bot:53px}\n}\n:host([data-inline][data-portrait]) #album:not(.wide):not(.focus){--top:96px;--bot:58px;--desk:1px;--circle:50px}\n@container room (orientation:portrait){\n :host([data-inline]) .bar{grid-template-columns:1fr auto;grid-template-rows:51% 49%}\n :host([data-inline]) .gate #home{display:inline-flex;gap:6px;font-size:14px}\n :host([data-inline]) .gate #home .ico{color:var(--lime)}\n :host([data-inline]) #album:not(.focus):not(.compact) #desk{inset:8px 7px calc(var(--circle) + 46px)}\n :host([data-inline]) #album.tallRead:not(.focus) #desk{top:55px}\n :host([data-inline]) #album #folio{grid-template-rows:1fr;padding:0 2px 4px max(2px,calc(64px - 4vw));gap:0 10px}\n :host([data-inline]) #album #directory{display:none}\n :host([data-inline]) #album #rotate{grid-area:1 / 2}\n :host([data-inline]) #album .rail{grid-area:1 / 1}\n :host([data-inline]) #album:not(.tallRead) .rail{display:none}\n :host([data-inline]) #album:not(.tallRead) .caption{grid-area:1 / 1;gap:8px}\n :host([data-inline]) #album.tallRead #label{font-size:clamp(17px,5cqw,32px)}\n :host([data-inline]) #album.tallRead .caption{left:2px;right:2px}\n :host([data-inline]) #album .turn{height:72px}\n :host([data-inline]) #album .turn .hint{top:calc(50% + 18px)}\n :host([data-inline]) #chooser span{display:inline}\n}\n@media(max-width:700px) and (orientation:portrait){\n :host([data-inline]:not([data-overlay])){height:clamp(404px,calc(100svh - var(--head-h,160px) - 8px),calc(100vw + 324px))}\n}\n\n:host([data-inline]) #album.compact .caption{left:max(var(--arrow-left),calc(88px - 4.5vw))}\n:host([data-inline]) #album.compact:not(.wide) .turn{height:73px}\n:host([data-inline]) #album.compact:not(.wide) .turn .hint{top:calc(50% + 19px)}\n";
 'use strict'
-window.openVIBook=function openVIBook({main,group,curation,page}){
-const pages=group.images,chapters=curation[group.id].chapters
+window.openVIBook=function openVIBook({main,group,curation,page,inline}){
+const pages=group.images,allBrands=curation[group.id].chapters
+const wanted=inline&&new Set(inline.ids)
+const subset=items=>items.map(c=>({...c,indices:c.indices.filter(id=>wanted.has(id))})).filter(c=>c.indices.length)
+const chapters=inline?subset(allBrands).map(c=>({...c,sections:subset(c.sections)})):allBrands
 const host=document.createElement('div')
 host.id='vi-reader'
+if(inline)host.dataset.inline=''
+const signal=inline?.signal
+const listen=(target,event,fn)=>target.addEventListener(event,fn,{signal})
 const scope=host.attachShadow({mode:'open'})
 const $=(s,p=scope)=>p.querySelector(s),$$=(s,p=scope)=>Array.from(p.querySelectorAll(s))
 const styles=document.createElement('style')
@@ -919,26 +938,34 @@ for(const c of chapters){
  switcher.append(a)
 }
 $('#home').innerHTML=window.portfolioWordmark||'品牌目录'
-document.documentElement.style.overflow='hidden'
-document.body.style.overflow='hidden'
-document.body.style.margin='0'
-for(const node of document.querySelectorAll('.topbar,.skip')){node.inert=true;node.style.setProperty('display','none','important')}
-if('scrollRestoration'in history)history.scrollRestoration='manual'
-const bridge=document.createElement('span')
-bridge.className='reader-crumb';bridge.hidden=true
-const leave=document.createElement('a')
-let origin
-try{origin=JSON.parse(sessionStorage.getItem('vw-chapter'))}catch{}
-const fromSeries=origin?.id===group.id||origin?.id===new URLSearchParams(location.search).get('work')
-const backHref=page+(fromSeries?'#series':'#archive')
-leave.setAttribute('href',backHref)
-bridge.append(leave)
-main.replaceChildren(host,bridge)
-$('#leave').setAttribute('href',backHref)
-if(fromSeries){$('#leave span').textContent='系列索引';$('#leave').setAttribute('aria-label','返回系列索引');$('#leave').title='返回系列索引'}
-$('#leave').onclick=e=>{
- if(e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return
- e.preventDefault();leave.click()
+if(inline){
+ // Keep navigation, scrolling and search available on the parent page.
+ main.replaceChildren(host)
+ $('#leave').remove()
+ $('#home').setAttribute('aria-haspopup','dialog')
+ $('#home').innerHTML=$('#directory').innerHTML
+}else{
+ document.documentElement.style.overflow='hidden'
+ document.body.style.overflow='hidden'
+ document.body.style.margin='0'
+ for(const node of document.querySelectorAll('.topbar,.skip')){node.inert=true;node.style.setProperty('display','none','important')}
+ if('scrollRestoration'in history)history.scrollRestoration='manual'
+ const bridge=document.createElement('span')
+ bridge.className='reader-crumb';bridge.hidden=true
+ const leave=document.createElement('a')
+ let origin
+ try{origin=JSON.parse(sessionStorage.getItem('vw-chapter'))}catch{}
+ const fromSeries=origin?.id===group.id||origin?.id===new URLSearchParams(location.search).get('work')
+ const backHref=page+(fromSeries?'#series':'#archive')
+ leave.setAttribute('href',backHref)
+ bridge.append(leave)
+ main.replaceChildren(host,bridge)
+ $('#leave').setAttribute('href',backHref)
+ if(fromSeries){$('#leave span').textContent='系列索引';$('#leave').setAttribute('aria-label','返回系列索引');$('#leave').title='返回系列索引'}
+ $('#leave').onclick=e=>{
+  if(e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return
+  e.preventDefault();leave.click()
+ }
 }
 const app=$('#album'),desk=$('#desk'),stage=$('#stage'),book=$('#book'),under=$('#under'),paper=$('#onpaper'),surface=$('#surface')
 // Standalone file folders have opaque image origins. Embedded Blob editions remain eligible for WebGL.
@@ -952,7 +979,11 @@ const smallMotion=matchMedia('(prefers-reduced-motion:reduce)'),pad=n=>String(n)
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 const el=(tag,cls,caption)=>{const e=document.createElement(tag);e.className=cls;if(caption!=null)e.textContent=caption;return e}
 const imgURL=i=>pages[i].src
-const details=pages.map((pg,i)=>{const b=chapters.find(c=>c.indices.includes(i));return {...pg,b,n:b.indices.indexOf(i),id:i,ar:pg.width/pg.height}})
+const details=[]
+for(const b of chapters)b.indices.forEach((id,n)=>{
+ const pg=pages[id]
+ details[id]={...pg,b,n,id,ar:pg.width/pg.height}
+})
 let now=null,transition=null,held=null,pending=null,serial=0,shrink=0,wide=false,quiet=false
 let W=1,H=1,armed=false,swipeTime=0,zoomer=1
 const cache=new Map()
@@ -964,9 +995,10 @@ function image(id,priority='auto'){
  const ready=async()=>{
    for(let n=0;;n++){
      try{await im.decode();return im}catch(err){
-       if(im.naturalWidth)return im
+       if(signal?.aborted)throw err
+        if(im.naturalWidth)return im
        if(n===2||!/^https?:/.test(location.protocol)||!navigator.onLine)throw err
-       await new Promise(resolve=>setTimeout(resolve,(n+1)*450));im.src=imgURL(id)
+       await new Promise(resolve=>setTimeout(resolve,(n+1)*450));if(signal?.aborted)throw err;im.src=imgURL(id)
      }
    }
  }
@@ -983,6 +1015,7 @@ function keepNear(){
  for(const id of cache.keys())if(!allowed.has(id))cache.delete(id)
 }
 function restoredRoute(){
+ if(inline)return details[inline.initial]
  const q=new URLSearchParams(location.search)
  const brand=chapters.find(b=>b.key===q.get('work'))
  const bounded=(key,length,otherwise)=>{
@@ -998,6 +1031,7 @@ function restoredRoute(){
  return details[bounded('image',details.length,chapter.indices[0])]
 }
 function writeRoute(){
+ if(inline){inline.change(now.id);return}
  const url=new URL(location.href)
  url.searchParams.set('work',group.id)
  url.searchParams.set('image',now.id)
@@ -1007,9 +1041,10 @@ function writeRoute(){
 function place(){
  if(!now)return
  const aw=app.clientWidth,ah=app.clientHeight
- const compact=aw>ah&&ah<=625
+ const compact=aw>ah&&ah<=(inline&&!wide&&!quiet?404:625)
  app.classList.toggle('compact',compact)
- const tall=!quiet&&aw<=1180&&ah>=aw&&stage.clientHeight>=aw*.72+179
+ if(inline)host.toggleAttribute('data-portrait',aw<=1180&&ah>=aw)
+ const tall=!quiet&&aw<=1180&&ah>=aw&&stage.clientHeight>=aw*.72+(inline?156:179)
  app.classList.toggle('tallRead',tall)
  if(compact)app.style.setProperty('--wing',clamp(Math.floor(aw*.122),73,138)+'px')
  const dw=desk.clientWidth,dh=desk.clientHeight
@@ -1061,7 +1096,7 @@ function sync(){
  if(t.dataset.tab===b.key)t.setAttribute('aria-current','true');else t.removeAttribute('aria-current')
  }
  announce.textContent=b.label+'，'+now.title+'，第 '+(n+1)+' 页，共 '+total+' 页'
- document.title=b.label+' · '+pad(n+1)+' / '+pad(total)+' · 品牌 VI 画册'
+ if(!inline)document.title=b.label+' · '+pad(n+1)+' / '+pad(total)+' · 品牌 VI 画册'
  writeRoute()
 }
 function cleanup(){
@@ -1178,7 +1213,12 @@ function coords(e){
 // The page consumes a one-finger drag itself. Suppress a compositor fling
 // so the first tap on a control immediately after a swipe remains actionable.
 surface.addEventListener('touchstart',e=>{
- if(e.touches.length===1&&e.cancelable)e.preventDefault()
+ if((!inline||quiet||wide)&&e.touches.length===1&&e.cancelable)e.preventDefault()
+},{passive:false})
+// A horizontal drag is ours. Cancel only those native moves so the next
+// tap works immediately. Vertical moves still scroll the archive normally.
+if(inline)surface.addEventListener('touchmove',e=>{
+ if(held?.tr&&e.touches.length===1&&e.cancelable)e.preventDefault()
 },{passive:false})
 surface.addEventListener('pointerdown',e=>{
  if(e.button!==0||!now||transition||held||!e.isPrimary)return
@@ -1195,7 +1235,7 @@ surface.addEventListener('pointermove',e=>{
  if(e.pointerId!==held.pk)return
  const dx=held.x-p.x,dy=held.y-p.y
  if(Math.abs(dx)*W>6||Math.abs(dy)*H>7)held.moved=true
- if(!held.tr&&Math.abs(dx)*W>6&&Math.abs(dx)*W>Math.abs(dy)*H*.45){
+ if(!held.tr&&Math.abs(dx)*W>6&&Math.abs(dx)*W>Math.abs(dy)*H*(inline&&!quiet&&!wide?1.15:.45)){
    const side=Math.sign(dx),id=now.b.indices[now.n+side]
    if(id==null)return
    held.tr=startTurn(id,held.y*2-1,true)
@@ -1242,6 +1282,7 @@ track.oninput=()=>{meter(+track.value);seek.hidden=false}
 track.onchange=()=>{seek.hidden=true;request(now.b.indices[+track.value-1],.64)}
 track.onblur=()=>{seek.hidden=true}
 stage.addEventListener('wheel',e=>{
+ if(inline&&!wide&&!quiet&&Math.abs(e.deltaX)<=Math.abs(e.deltaY))return
  if(!now||e.ctrlKey||Math.max(Math.abs(e.deltaX),Math.abs(e.deltaY))<11)return
  e.preventDefault()
  if(transition||e.timeStamp-swipeTime<730)return
@@ -1385,8 +1426,13 @@ function fit(){
  place()
  if(zoom.open)scale(zoomer)
 }
+function expose(){
+ if(!inline)return
+ host.toggleAttribute('data-overlay',wide||quiet)
+ document.documentElement.classList.toggle('vi-overlay',wide||quiet)
+}
 function orient(v){
- wide=!!v
+ wide=!!v;expose()
  app.classList.toggle('wide',wide)
  const btn=$('#rotate')
  $('span',btn).textContent=wide?'恢复竖屏':'横屏看'
@@ -1395,7 +1441,7 @@ function orient(v){
 }
 $('#rotate').onclick=()=>orient(!wide)
 function toggleQuiet(v){
- quiet=!!v
+ quiet=!!v;expose()
  app.classList.toggle('focus',quiet)
  $('#exitFocus').hidden=!quiet
  if(quiet)$('#exitFocus').focus({preventScroll:true})
@@ -1410,12 +1456,17 @@ $('#full').onclick=()=>{
  toggleQuiet(!quiet)
 }
 $('#exitFocus').onclick=()=>toggleQuiet(false)
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&quiet)toggleQuiet(false);else fit()})
+listen(document,'fullscreenchange',()=>{if(!document.fullscreenElement&&quiet)toggleQuiet(false);else fit()})
 const observe=new ResizeObserver(()=>{if(wide&&innerWidth>innerHeight)orient(false);else fit()})
 observe.observe(desk)
-window.addEventListener('resize',fit)
-document.addEventListener('keydown',e=>{
+listen(window,'resize',fit)
+listen(document,'keydown',e=>{
  if(!now||shelf.open||brands.open||zoom.open||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return
+ if(inline&&!quiet&&!wide&&e.target!==host){
+   if(e.target.closest('input,textarea,select,[contenteditable],.hero,.topbar,#series')||e.key===' ')return
+   const r=host.getBoundingClientRect()
+   if(r.top>innerHeight*.52||r.bottom<innerHeight*.48)return
+ }
  if(e.key==='Escape'){if(quiet)toggleQuiet(false);else if(wide)orient(false);else if(transition)abort();return}
  const pressed=e.composedPath()[0]
  if(pressed===track)return
@@ -1439,19 +1490,30 @@ async function enter(){
  loading.remove();app.classList.remove('opening')
  show(pg,im)
  if(!smallMotion.matches){
-   if(window.requestIdleCallback)requestIdleCallback(()=>blade.warm(),{timeout:800})
-   else setTimeout(()=>blade.warm(),230)
+   const warm=()=>{if(!signal?.aborted&&host.isConnected)blade.warm()}
+   if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:800})
+   else setTimeout(warm,230)
  }
 }
-window.addEventListener('popstate',()=>enter().catch(unavailable))
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&transition)abort()})
+if(!inline)listen(window,'popstate',()=>enter().catch(unavailable))
+listen(document,'visibilitychange',()=>{if(document.hidden&&transition)abort()})
 function unavailable(){
- if(now||$('.retry'))return
+ if(signal?.aborted||now||$('.retry'))return
  loading.hidden=true
  const retry=el('button','retry','图片加载失败，点此重试')
  stage.append(retry);retry.onclick=()=>{retry.remove();enter().catch(unavailable)}
 }
+signal?.addEventListener('abort',()=>{
+ observe.disconnect();watch.disconnect()
+ for(const modal of [brands,shelf,zoom])if(modal.open)modal.close()
+ abort();blade.dispose();cache.clear()
+ if(wide||quiet)document.documentElement.classList.remove('vi-overlay')
+},{once:true})
 enter().catch(unavailable)
+return {
+ focus:()=>switcher.querySelector('[aria-current]')||$('#chooser'),
+ reveal:i=>{if(inline&&inline.ids[i]!=null)request(inline.ids[i])}
+}
 }
 })();
 ;
@@ -1987,7 +2049,7 @@ function showSelected(track,button,instant=false){
  }
 }
 
-window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupHeading,params,search}){
+window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupHeading,params,search,curation,page}){
  const section=$('#archive')
  const key=window.portfolioShow.stateKey+'-collection'
  const historyReturn=performance.getEntriesByType('navigation')[0]?.type==='back_forward'
@@ -2042,7 +2104,10 @@ window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupH
    stage.dataset.tile=selected
    keep()
  }
- const mast=()=>section.style.setProperty('--head-h',head.offsetHeight+'px')
+ const mast=()=>{
+   section.style.setProperty('--head-h',head.offsetHeight+'px')
+   section.style.setProperty('--filter-h',$('.filters',head).offsetHeight+'px')
+ }
  new ResizeObserver(mast).observe(head)
  function scrollTop(){
    if(section.getBoundingClientRect().top< -2)section.scrollIntoView({block:'start',behavior:'instant'})
@@ -2060,8 +2125,10 @@ window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupH
    const find=rows.findIndex(item=>item.tile===oldKey||item.g.id===oldKey)
    current=cause==='filter'||cause==='query'?0:Math.max(0,find)
    const amount=rows.length
-   section.dataset.layout='cinema'
-   $('#total').textContent=format(amount)
+   const album=tab===viTitle&&amount>0
+   const volumes=album&&!query.trim()
+   section.dataset.layout=album?'book':'cinema'
+   $('#total').textContent=volumes?curation[rows[0].g.id].chapters.length+' 册':format(amount)
    $('#list-label').textContent=query.trim()?'搜索结果':tab==='全部'?'全部作品':tab
    section.classList.toggle('vi-active',tab===viTitle)
    section.classList.toggle('film-active',tab===filmTitle)
@@ -2070,6 +2137,7 @@ window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupH
    $$('[data-topic]').forEach(el=>active(el,el.dataset.topic===tab))
    if(cause){
      const next=new URL(location.href)
+     if(tab!==viTitle||cause==='filter')next.searchParams.delete('image')
      if(tab!=='全部')next.searchParams.set('category',codes[topics.indexOf(tab)])
      else next.searchParams.delete('category')
      next.hash='archive'
@@ -2093,6 +2161,29 @@ window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupH
      delete stage.dataset.current
      delete stage.dataset.tile
      keep();return
+   }
+   if(album){
+     // Use the same reader in the actual category. Do not even construct a
+     // filmstrip or its mirrors. A search limits the available brands and pages.
+     const ids=rows.map(r=>r.index)
+     const pos=!cause&&direct===viTitle&&params.has('image')?ids.indexOf(Number(params.get('image'))):-1
+     if(pos>=0)current=pos
+     move(current)
+     const change=id=>{
+       const i=ids.indexOf(id)
+       if(signal.aborted||i<0)return
+       move(i)
+       const url=new URL(location.href)
+       if(url.searchParams.get('category')!=='vi')return
+       if(id===0||query.trim())url.searchParams.delete('image')
+       else url.searchParams.set('image',id)
+       if(url.href!==location.href)try{history.replaceState(history.state,'',url.href)}catch{}
+     }
+     driver=window.openVIBook({main:stage,group:rows[current].g,curation,page,
+       inline:{ids,initial:ids[current],change,signal}})
+     if(cause==='filter'||(!cause&&direct&&!location.hash&&!historyReturn))
+       section.scrollIntoView({block:'start',behavior:'instant'})
+     return
    }
    move(current)
    const api={stage,section,amount,rows,number,move,art,info,heading,link,on,esc,arrow,signal,tab,get i(){return current}}
@@ -2151,7 +2242,7 @@ window.mountPortfolioArchive=function({topics,viTitle,filmTitle,esc,arrow,groupH
    if(item>=0)driver?.reveal?.(item,e.detail.top)
  })
  for(const b of $$('[data-topic]',head)){
-   const warm=()=>{if(!navigator.connection?.saveData)fetchStrip(b.dataset.topic)}
+   const warm=()=>{if(b.dataset.topic!==viTitle&&!navigator.connection?.saveData)fetchStrip(b.dataset.topic)}
    b.addEventListener('pointerenter',warm)
    b.addEventListener('focus',warm)
  }
@@ -3328,7 +3419,7 @@ function cinemaRows(tab,query){
      const label=g===vi?im.region:g.clips?im.title:g.category
      const count=g.clips?format(Math.floor(im.seconds/60))+':'+format(Math.floor(im.seconds%60)):
        g===vi?'第 '+(i+1)+' 页':g===model?im.title:(i+1)+' / '+pictures.length+' 张'
-     result.push({g,target,hit:im,art:im,label,count,tile:g.id+'/'+i,
+     result.push({g,target,hit:im,art:im,index:i,label,count,tile:g.id+'/'+i,
        aria:g.title+' · '+(im.title||im.region||label)+' · '+(i+1)+' / '+pictures.length})
    })
  }
@@ -3337,7 +3428,7 @@ function cinemaRows(tab,query){
 function setupIndex(){
  if(combined)return window.mountPortfolioArchive({
    topics,viTitle,filmTitle,format,esc,arrow,groupHeading,params,
-   search:cinemaRows
+   search:cinemaRows,curation,page
  })
 
  const container=get('#archive')

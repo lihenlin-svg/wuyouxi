@@ -1844,6 +1844,25 @@ html[data-edition] .topbar{border-color:var(--line)}
  #archive.collection.by-frame .section-title h2 sup{font-size:clamp(13px,3.77vw,16px)}
  #archive.collection.by-frame .section-title{grid-template-columns:minmax(0,1fr) minmax(110px,39%)}
 }
+/* Only explicit full-screen and rotated reading should lock the surrounding page. */
+html.vi-overlay,html.vi-overlay body{overflow:hidden}
+html.vi-overlay #archive.collection{z-index:2147400}
+html.vi-overlay body>.portfolio-top{visibility:hidden}
+#archive.collection[data-layout=book] .archive-head{z-index:1}
+#archive.collection[data-layout=book] #total{white-space:nowrap}
+#archive.collection[data-layout=book] .catalog{overflow:visible}
+@media(max-width:700px){
+ #archive.collection[data-layout=book] #total{font-size:clamp(12px,3.22vw,16px)}
+ #archive.collection[data-layout=book] .catalog{margin-inline:-1.15vw}
+}
+
+@media(max-height:700px) and (orientation:landscape){
+ #archive.collection[data-layout=book]{scroll-margin-block-start:calc(var(--filter-h) - var(--head-h))}
+}
+@media(max-width:1100px){
+ body.is-home:has(#archive[data-layout=book])>.portfolio-top[data-dock=compact]{bottom:max(12px,env(safe-area-inset-bottom))}
+}
+
 /* Shared identity and continuous reader. */
 [data-edition] .topbar .identity .wuyouxi{width:clamp(118px,9.5vw,154px)}
 [data-edition] .topbar .central a{font-weight:540}
