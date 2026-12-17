@@ -65,7 +65,7 @@ def build():
         put(name, data)
         stats['bytes'] += len(data)
         stats['gallery'] += 1
-    check(stats == dict(gallery=1674,cache=82,bytes=318005113),stats)
+    check(stats == dict(gallery=1674,cache=82,bytes=318006636),stats)
     for k in ['device.js','library.json','app.webmanifest','icon192.png','icon.png']:
         put(k,(WEB/k).read_bytes())
     library = json.loads((SITE/'library.json').read_bytes())

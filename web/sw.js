@@ -140,9 +140,9 @@ async function media(req,key,info,event){
   }
   let r
   try {
-    r=await fetch(req,info.revised.includes(key)?{cache:"no-cache"}:undefined)
+    r=await fetch(req,info.revised.includes(key)&&req.destination!=='video'?{cache:"no-cache"}:undefined)
     if(r.ok){
-      if(req.method==='GET'&&(r.status===200||/^bytes 0-\d+\/\d+$/.test(r.headers.get('content-range')||'')))
+      if(req.destination!=='video'&&req.method==='GET'&&(r.status===200||/^bytes 0-\d+\/\d+$/.test(r.headers.get('content-range')||'')))
         event.waitUntil(saveRecent(key,r.clone()))
       return r
     }

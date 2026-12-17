@@ -2950,6 +2950,12 @@ const currentWork=new URLSearchParams(location.search).get('work')
   const video=$('video'),play=$('.cinema-start'),error=$('.cinema-error')
   const wait=$('.cinema-wait'),next=$('.auto-next'),tracks=Array.from(main.querySelectorAll('[data-track]'))
   let current=-1,version=0,pending,localUrl,continuous=true
+  // Only the three remastered fast-start files use native byte-range playback.
+  // The managed web host supports 206. Standalone copies and other hosts keep their own path.
+  const canStream=remote&&!!document.querySelector('meta[name="offline-edition"]')
+  const fastStart=new Set([1,2,15])
+  let streaming=false,useCopy=false
+  wait.style.pointerEvents='none'
   const controls=window.makeFilmControls?.($('.cinema-player'),video,start)
   function failed(){
    controls?.reset()
@@ -2961,6 +2967,8 @@ const currentWork=new URLSearchParams(location.search).get('work')
   }
   function release(){
    ++version
+   streaming=useCopy=false
+   wait.style.bottom=''
    controls?.reset()
    pending?.abort()
    pending=null
@@ -3002,6 +3010,23 @@ const currentWork=new URLSearchParams(location.search).get('work')
    pending=ctrl
    error.hidden=true;play.hidden=true
    try{
+    if(canStream&&fastStart.has(clip.clipId)&&!localUrl&&!useCopy&&navigator.onLine!==false){
+     streaming=true
+     wait.textContent='正在缓冲'
+     wait.hidden=false
+     if(!video.hasAttribute('src'))video.src=clip.video
+     video.controls=!controls
+     if(video.ended)video.currentTime=0
+     try{
+      await video.play()
+      return
+     }catch(e){
+      if(ticket!==version||ctrl.signal.aborted||e.name==='NotAllowedError'||(e.name==='AbortError'&&!video.error))throw e
+      // A server or browser which cannot handle partial MP4s can still use the complete file.
+      streaming=false;useCopy=true
+      video.removeAttribute('src');video.load()
+     }
+    }
     if(remote&&(!localUrl||video.error)){
      wait.textContent='正在载入'
      wait.hidden=false
@@ -3080,7 +3105,25 @@ const currentWork=new URLSearchParams(location.search).get('work')
    select(i,true)
    if(video.getBoundingClientRect().top<0)video.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   })
-  video.addEventListener('error',()=>{if(video.error&&video.hasAttribute('src'))failed()})
+  video.addEventListener('error',()=>{
+   if(!video.error||!video.hasAttribute('src'))return
+   if(streaming){
+    useCopy=true
+    if(pending)return
+    streaming=false
+   }
+   failed()
+  })
+  video.addEventListener('waiting',()=>{
+   if(streaming&&!video.paused&&!video.error){
+    wait.textContent='正在缓冲'
+    wait.style.bottom=video.currentTime>0?'48px':''
+    wait.hidden=false
+   }
+  })
+  for(const event of ['playing','pause','ended'])video.addEventListener(event,()=>{
+   if(streaming)wait.hidden=true
+  })
   video.addEventListener('play',()=>{play.hidden=true;error.hidden=true})
   video.addEventListener('ended',()=>{
    if(continuous&&current+1<films.length){select(current+1,true);return}
