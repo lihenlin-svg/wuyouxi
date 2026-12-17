@@ -88,6 +88,16 @@ def build():
     put('sw.js',sw.replace('__BUILD__',worker_id).replace('__CATALOG__',sha((SITE/'library.json').read_bytes())).encode())
     check(written=={p.relative_to(SITE).as_posix() for p in SITE.rglob('*') if p.is_file()}, 'Unexpected output')
     print(f"Published files ready: {len(written)} | release {library['release']} | offline {worker_id}")
+    portfolio_src = WEB / 'portfolio'
+    if portfolio_src.is_dir():
+        import shutil
+        portfolio_dst = SITE / 'portfolio'
+        if portfolio_dst.exists():
+            shutil.rmtree(portfolio_dst)
+        shutil.copytree(portfolio_src, portfolio_dst)
+        check((portfolio_dst / 'index.html').is_file(), 'Missing portfolio index.html')
+        portfolio_count = sum(1 for p in portfolio_dst.rglob('*') if p.is_file())
+        print(f"Portfolio edition ready: {portfolio_count} files at /portfolio/")
 
 if __name__ == '__main__':
     build()
