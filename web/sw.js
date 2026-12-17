@@ -13,6 +13,25 @@ function library(){
   if (!mapPromise) mapPromise = caches.open(shell).then(c=>c.match(at('library.json'))).then(r=>r.json()).catch(e=>{mapPromise=null;throw e})
   return mapPromise
 }
+// Keep the retained previews available offline during the transition.
+// Validate the compacted bytes before the old block is retired on activation.
+// The normal offline download covers missing or incomplete caches.
+async function repackSavedMedia(index){
+  if(!index.repack?.length)return
+  const saved=await caches.open(storage(index.version))
+  for(const {source,target,ranges} of index.repack){
+    const path=id=>at('device/'+id+'.bin')
+    if(await saved.match(path(target)))continue
+    const response=await saved.match(path(source))
+    if(!response)continue
+    const original=await response.arrayBuffer()
+    const kept=new Blob(ranges.map(([from,to])=>original.slice(from,to)),{type:'application/octet-stream'})
+    if(await digest(await kept.arrayBuffer())===target){
+      await saved.put(path(target),new Response(kept,{headers:{'Content-Length':String(kept.size)}}))
+    }
+  }
+}
+
 async function prepare(){
   const c=await caches.open(shell)
   const save=async (key,expected)=>{
@@ -34,6 +53,7 @@ async function prepare(){
   await Promise.all(assets.map(k=>save(k,k==='device.js'?index.deviceSha:index.essentials[k])))
   // Existing media paths are immutable. Let the page resume only the new
   // blocks without making installation depend on a large mobile transfer.
+  await repackSavedMedia(index).catch(()=>{})
   await self.skipWaiting()
 }
 self.addEventListener('install',e=>e.waitUntil(prepare()))
