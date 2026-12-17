@@ -65,13 +65,14 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
   const index=await library()
   const wanted=new Set(index.blocks.map(([hash])=>at('device/'+hash+'.bin')))
   const keep=new Set(Object.keys(index.files).map(at))
+  const revised=new Set(index.revised.map(at))
   for(const name of await caches.keys()){
     if(name!==shell&&name.startsWith(prefix+'ui:'))await caches.delete(name)
     if(name===storage(index.version)||name===recent){
       const c=await caches.open(name)
       for(const req of await c.keys()){
         if(!req.url.startsWith(base))continue
-        if(name===recent?!keep.has(req.url):req.url.startsWith(at('device/'))&&!wanted.has(req.url))await c.delete(req)
+        if(name===recent?(!keep.has(req.url)||revised.has(req.url)):req.url.startsWith(at('device/'))&&!wanted.has(req.url))await c.delete(req)
       }
     }
   }
@@ -139,7 +140,7 @@ async function media(req,key,info,event){
   }
   let r
   try {
-    r=await fetch(req)
+    r=await fetch(req,info.revised.includes(key)?{cache:"no-cache"}:undefined)
     if(r.ok){
       if(req.method==='GET'&&(r.status===200||/^bytes 0-\d+\/\d+$/.test(r.headers.get('content-range')||'')))
         event.waitUntil(saveRecent(key,r.clone()))

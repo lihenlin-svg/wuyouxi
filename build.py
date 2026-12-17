@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 from zipfile import ZipFile
+from io import BytesIO
 
 ROOT = Path(__file__).resolve().parent
 PARTS = ROOT/'release'
@@ -37,12 +38,16 @@ def build():
         check(re.fullmatch(r'(gallery|cache)-[0-9]{2}\.zip',part),part)
         archive = PARTS/part
         tag = part.split('-')[0]
-        check(archive.stat().st_size == size and sha(archive.read_bytes()) == digest, part)
-        with ZipFile(archive) as z:
+        segments = sorted(PARTS.glob(part+'.[0-9][0-9][0-9]'))
+        check(bool(segments) != archive.is_file(),part)
+        check(all(p.name == part+f'.{i:03}' for i,p in enumerate(segments,1)),part)
+        payload = b''.join(p.read_bytes() for p in segments) if segments else archive.read_bytes()
+        check(len(payload) == size and sha(payload) == digest, part)
+        with ZipFile(BytesIO(payload)) as z:
             check(count == len(z.infolist()), part)
             for info in z.infolist():
                 name = info.filename
-                check(info.file_size < 10_000_000 and not info.is_dir(), name)
+                check(info.file_size < 15_000_000 and not info.is_dir(), name)
                 is_cache = bool(re.fullmatch(r'device/[a-f0-9]{64}\.bin', name))
                 check(is_cache == (tag == 'cache'), name)
                 data = (WEB/name).read_bytes() if name in presentation else z.read(info)
@@ -60,12 +65,12 @@ def build():
         put(name, data)
         stats['bytes'] += len(data)
         stats['gallery'] += 1
-    check(stats == dict(gallery=1672,cache=81,bytes=305228057),stats)
+    check(stats == dict(gallery=1674,cache=82,bytes=318005113),stats)
     for k in ['device.js','library.json','app.webmanifest','icon192.png','icon.png']:
         put(k,(WEB/k).read_bytes())
     library = json.loads((SITE/'library.json').read_bytes())
     check(sha((SITE/'device.js').read_bytes()) == library['deviceSha'], 'Wrong device script')
-    check(len(library['files']) == 1536 and len(library['newProjects']) == 9, 'Missing media')
+    check(len(library['files']) == 1538 and len(library['newProjects']) == 9, 'Missing media')
     for digest, length in library['blocks']:
         check((SITE/'device'/(digest+'.bin')).stat().st_size == length, digest)
     for name, digest in library['essentials'].items():

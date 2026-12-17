@@ -52,7 +52,7 @@
    if(target&&!button.isConnected) target.before(button)
  }
  let info,cache,controller,ready=false,progressBytes=0,stored=new Set(),opening,progressCount,reason=''
- status('idle','离线','离线浏览 · 缓存全部作品，约 78.5 MB')
+ status('idle','离线','离线浏览 · 缓存全部作品，约 86.1 MB')
  insert()
  const keepButton=new MutationObserver(insert)
  keepButton.observe(document.body,{childList:true,subtree:true})
@@ -107,7 +107,7 @@
      status('loading',pct,'正在缓存作品 '+pct+'，点击暂停')
    }else if(progressBytes||intent()){
      status('paused','继续','继续缓存全部作品')
-   }else status('idle','离线','离线浏览 · 缓存全部作品，约 78.5 MB')
+   }else status('idle','离线','离线浏览 · 缓存全部作品，约 86.1 MB')
  }
  async function save(id,bytes,signal){
    const url=packUrl(id)
